@@ -3,6 +3,7 @@
 // engineer to the firewall and switches, the SOC analyst to the OT monitoring
 // console, and the attacker to a foothold outside the plant.
 
+import { icon } from "./icons";
 import { cliName, type Sim } from "@zonesim/core";
 
 export type JobId = "operator" | "network" | "soc" | "attacker";
@@ -29,6 +30,7 @@ export interface Job {
 }
 
 export const JOB_IDS: JobId[] = ["operator", "network", "soc", "attacker"];
+const JOB_ICON: Record<JobId, string> = { operator: "operator", network: "network", soc: "monitor", attacker: "attacker" };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -116,7 +118,7 @@ export function jobBarHtml(current: JobId, sim: Sim, here: string): string {
   const job = jobFor(current, sim);
   const tabs = JOB_IDS.map((id) => {
     const j = jobFor(id, sim);
-    return `<button class="job${id === current ? " active" : ""}" role="tab" aria-selected="${id === current}" data-job="${id}">${esc(j.label)}</button>`;
+    return `<button class="job${id === current ? " active" : ""}" role="tab" aria-selected="${id === current}" data-job="${id}">${icon(JOB_ICON[id], 16)}${esc(j.label)}</button>`;
   }).join("");
   const places = job.places
     .map((p) => `<button class="place${p.target === here ? " here" : ""}" data-place="${esc(p.target)}" title="${esc(p.target === "console" ? "Back to the console" : `ssh ${p.target}`)}"><b>${esc(p.label)}</b><span>${esc(p.sub)}</span></button>`)

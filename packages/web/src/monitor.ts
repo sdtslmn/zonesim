@@ -179,7 +179,7 @@ export class MonitorView {
     const sw = sim.infra.switches[0]?.name;
     const learning = s.mode === "learning";
     return `<div class="mon-bar">
-      <div class="mon-id"><b>OT monitor</b><span>IDS sensor${sw ? ` on a mirror port of ${esc(sw)}` : ""}, watching what the firewall lets through</span></div>
+      <div class="mon-id"><b>IDS sensor</b><span>${sw ? `On a mirror port of ${esc(sw)}, ` : ""}watching what the firewall lets through</span></div>
       <div class="mon-mode">
         <span class="mon-pill ${learning ? "learning" : "protecting"}" title="${learning ? "Everything the sensor sees becomes normal" : "Anything outside the baseline raises an alert"}">${learning ? "Learning" : "Protecting"}</span>
         <button class="mon-btn" data-act="mode">${learning ? "Stop learning" : "Start learning"}</button>

@@ -6,12 +6,13 @@ import "@xterm/xterm/css/xterm.css";
 import "./style.css";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { Trainer, parseLab, sortLabs, findLab, builtinSite, loadSiteFile, siteCompatible, withSwitchVendor, SWITCH_VENDORS, VERSION, C, DEFAULT_SITE, type Lab, type Site, type SwitchVendor } from "@zonesim/core";
+import { Trainer, parseLab, sortLabs, findLab, builtinSite, loadSiteFile, siteCompatible, withSwitchVendor, SWITCH_VENDORS, VERSION, C, DEFAULT_SITE, clock, type Lab, type Site, type SwitchVendor } from "@zonesim/core";
 import { LineEditor } from "./line-editor";
 import { NetworkMap } from "./map";
 import { plantPanel, statusStrip } from "./plant";
 import { HmiView } from "./hmi";
 import { MonitorView } from "./monitor";
+import { icon, fillIcons } from "./icons";
 import { helpPanel, HELP_PAGES } from "./help";
 import { jobBarHtml, jobFor, whereNow, JOB_IDS, type JobId } from "./jobs";
 import { listSites, siteText, isBuiltin, addSite, removeSite, setActiveSite, startSite, templateText, fetchSite, download } from "./sites";
@@ -78,7 +79,13 @@ interface LayoutPrefs {
   side: number;
   dock: number;
   folded: boolean;
+  /** The left panel is hidden (desktop only). */
+  sideHidden?: boolean;
+  /** Terminal font size in pixels. */
+  font?: number;
 }
+
+fillIcons();
 
 const app = $("app");
 const work = $("work");
@@ -89,6 +96,7 @@ const prefs: LayoutPrefs = { side: 420, dock: Math.round(window.innerHeight * 0.
 function applyLayout(): void {
   app.style.setProperty("--side-w", `${prefs.side}px`);
   app.style.setProperty("--dock-h", `${prefs.dock}px`);
+  app.classList.toggle("side-hidden", !!prefs.sideHidden);
   dock.classList.toggle("folded", prefs.folded);
   const t = $("dock-toggle");
   t.textContent = prefs.folded ? "▴" : "▾";
@@ -172,6 +180,11 @@ $("dock-toggle").addEventListener("click", () => {
   saveLayout();
   if (!prefs.folded) term.focus();
 });
+$("side-toggle").addEventListener("click", () => {
+  prefs.sideHidden = !prefs.sideHidden;
+  applyLayout();
+  saveLayout();
+});
 $("dock-head").addEventListener("dblclick", (e) => {
   if ((e.target as HTMLElement).closest("button")) return;
   prefs.folded = !prefs.folded;
@@ -185,7 +198,7 @@ const term = new Terminal({
   convertEol: true,
   cursorBlink: true,
   fontFamily: '"Cascadia Code", Consolas, "DejaVu Sans Mono", monospace',
-  fontSize: window.matchMedia("(max-width: 860px)").matches ? 12 : 14,
+  fontSize: prefs.font ?? (window.matchMedia("(max-width: 860px)").matches ? 12 : 14),
   scrollback: 5000,
   theme: { background: "#14181f" },
 });
@@ -204,6 +217,18 @@ function fitTerminal(): void {
   }
 }
 new ResizeObserver(fitTerminal).observe($("terminal"));
+
+function setFont(px: number): void {
+  const size = clamp(px, 10, 22);
+  term.options.fontSize = size;
+  prefs.font = size;
+  $("font-size").textContent = `${size}px`;
+  saveLayout();
+  fitTerminal();
+}
+$("font-size").textContent = `${term.options.fontSize}px`;
+$("font-down").addEventListener("click", () => setFont((term.options.fontSize ?? 14) - 1));
+$("font-up").addEventListener("click", () => setFont((term.options.fontSize ?? 14) + 1));
 
 // ---------------------------------------------------------------- state
 
@@ -425,7 +450,7 @@ function renderTabs(): void {
     b.classList.toggle("active", on);
     b.setAttribute("aria-selected", String(on));
   });
-  $("site-chip").textContent = `Site: ${trainer.session ? trainer.sim.site.name : trainer.site.name}`;
+  $("site-chip").innerHTML = `${icon("site", 16)}<span>${esc(trainer.session ? trainer.sim.site.name : trainer.site.name)}</span>${icon("chevron", 14)}`;
 }
 
 function selectTab(t: string): void {
@@ -447,8 +472,29 @@ document.querySelectorAll<HTMLButtonElement>(".tab[data-tab]").forEach((b) => b.
 
 // ---------------------------------------------------------------- left panel
 
+function applyLabFilter(): void {
+  const q = ($("lab-filter") as HTMLInputElement).value.trim().toLowerCase();
+  panel.querySelectorAll<HTMLElement>(".plant-group").forEach((g) => {
+    let shown = 0;
+    g.querySelectorAll<HTMLElement>("li[data-lab]").forEach((li) => {
+      const hit = !q || li.textContent!.toLowerCase().includes(q);
+      li.hidden = !hit;
+      if (hit) shown++;
+    });
+    g.querySelectorAll<HTMLElement>(".level").forEach((h) => {
+      const list = h.nextElementSibling as HTMLElement | null;
+      h.hidden = !!list && ![...list.children].some((c) => !(c as HTMLElement).hidden);
+    });
+    g.hidden = !!q && !shown;
+    if (q && shown) (g as HTMLDetailsElement).open = true;
+  });
+}
+$("lab-filter").addEventListener("input", applyLabFilter);
+
 function renderSide(): void {
   renderTabs();
+  const listing = state.left === "labs" && !(state.labView === "lab" && trainer.lab);
+  $("side-tools").hidden = !listing;
   const top = panel.scrollTop;
   if (state.left === "help") panel.innerHTML = helpPanel(state.help);
   else if (state.left === "site") panel.innerHTML = sitePanel();
@@ -456,29 +502,31 @@ function renderSide(): void {
   else {
     openCurrentPlant();
     panel.innerHTML = labListPanel();
+    applyLabFilter();
   }
   panel.scrollTop = top;
 }
 
 function labListPanel(): string {
-  let html = `<h2>Labs</h2><p class="meta">Short exercises on four simulated plants, each checked automatically. ${trainer.done.size} of ${labs.length} done.</p>`;
+  let html = `<div class="list-head"><span class="list-title">${icon("labs", 16)} All labs</span><span class="count-chip" title="labs">${labs.length}</span><span class="count-chip ok" title="done">✓ ${trainer.done.size}</span></div>`;
   const sites = [...new Set(trainer.labs.map((l) => l.site))];
   for (const siteId of sites) {
     const plantLabs = trainer.labs.filter((l) => l.site === siteId);
     const done = plantLabs.filter((l) => trainer.done.has(l.id)).length;
     const open = state.openPlants.has(siteId);
-    html += `<details class="plant-group" data-plant="${esc(siteId)}"${open ? " open" : ""}><summary class="lab-plant">${esc(builtinSite(siteId).name)} <span class="meta">${PLANT_KIND[siteId] ?? ""} · ${done} of ${plantLabs.length} done</span></summary>`;
+    html += `<details class="plant-group" data-plant="${esc(siteId)}"${open ? " open" : ""}><summary class="lab-plant"><span class="chev">${icon("chevron", 16)}</span><span class="lab-plant-name">${esc(builtinSite(siteId).name)}<span class="meta">${PLANT_KIND[siteId] ?? ""}</span></span><span class="count-chip${done === plantLabs.length ? " ok" : ""}">${done}/${plantLabs.length}</span></summary>`;
     html += `<p class="meta plant-links"><a href="#" data-action="explore-site" data-id="${esc(siteId)}">Explore this plant</a> in the sandbox, or start with lab 1.</p>`;
     let level = "";
     plantLabs.forEach((l, i) => {
       if (l.level !== level) {
         if (level) html += "</ul>";
         level = l.level;
-        html += `<h3>${level}</h3><ul class="lab-list">`;
+        html += `<h3 class="level">${level}<span>${plantLabs.filter((x) => x.level === level).length}</span></h3><ul class="lab-list">`;
       }
       const fit = trainer.fits.get(l.id);
       const badge = fit && !fit.ok ? `<span class="badge" title="${esc(fit.problems[0] ?? "")}">on ${esc(builtinSite(l.site).name.split(" ")[0])}</span>` : "";
-      html += `<li data-lab="${esc(l.id)}" class="${trainer.lab?.id === l.id ? "current" : ""}" tabindex="0"><span class="${trainer.done.has(l.id) ? "done" : ""}"><b>${i + 1}.</b> ${esc(l.title)}</span><span class="meta">${badge}${l.minutes} min</span></li>`;
+      const isDone = trainer.done.has(l.id);
+      html += `<li data-lab="${esc(l.id)}" class="${trainer.lab?.id === l.id ? "current" : ""}${isDone ? " is-done" : ""}" tabindex="0"><span class="lab-num">${i + 1}</span><span class="lab-title">${esc(l.title)}</span><span class="meta">${badge}${l.minutes} min</span><span class="dot${isDone ? " ok" : ""}" title="${isDone ? "done" : "not done yet"}"></span></li>`;
     });
     html += "</ul></details>";
   }
@@ -601,7 +649,31 @@ async function setBrand(sw: string, vendor: SwitchVendor): Promise<void> {
 
 // ---------------------------------------------------------------- right panel
 
+const VIEW_TITLE: Record<RightTab, string> = { map: "Network map", hmi: "HMI", plant: "Plant", monitor: "OT monitor" };
+
+function renderViewTitle(): void {
+  const t = $("view-tile");
+  if (t.dataset.view !== state.right) {
+    t.dataset.view = state.right;
+    t.innerHTML = icon(state.right, 18);
+  }
+  $("view-name").textContent = VIEW_TITLE[state.right];
+  $("view-sub").textContent = trainer.session ? trainer.sim.site.name : trainer.site.name;
+}
+
+function renderStatusbar(): void {
+  const sim = trainer.sim;
+  const alarms = sim.alerts.filter((a) => a.source === "process" && !a.acked).length;
+  const open = sim.alerts.filter((a) => a.source === "ids" && !a.acked).length;
+  const state0 = alarms ? `<span class="sb-pill bad">▲ ${alarms} plant alarm${alarms === 1 ? "" : "s"}</span>` : `<span class="sb-pill ok">✓ Running</span>`;
+  const lab = trainer.lab ? `Lab ${esc(trainer.lab.id.split("-")[0].toUpperCase())}: ${esc(trainer.lab.title)}` : "Sandbox";
+  const html = `${state0}<span>${esc(sim.site.name)}</span><span class="sb-sep">·</span><span>${lab}</span><span class="sb-sep">·</span><span>Plant time ${clock(sim.t)}</span>${open ? `<span class="sb-sep">·</span><span class="sb-alerts">${open} IDS alert${open === 1 ? "" : "s"}</span>` : ""}<span class="sb-right">${trainer.done.size} of ${labs.length} labs done<span class="sb-sep">·</span>Simulated plant, nothing real is touched<span class="sb-sep">·</span>ZoneSim ${VERSION}</span>`;
+  const bar = $("statusbar");
+  if (bar.innerHTML !== html) bar.innerHTML = html;
+}
+
 function renderView(): void {
+  renderViewTitle();
   if (state.right !== "monitor") monitor.unmount();
   if (state.right === "monitor") {
     map.unmount();
@@ -640,6 +712,7 @@ function refreshLive(): void {
   const slot = $("strip-slot");
   const html = statusStrip(trainer.sim);
   if (slot.innerHTML !== html) slot.innerHTML = html;
+  renderStatusbar();
   if (state.right === "map") map.refresh();
   else if (state.right === "hmi") hmi.refresh();
   else if (state.right === "monitor") monitor.refresh();
@@ -982,6 +1055,10 @@ async function siteAction(action: string, id?: string): Promise<void> {
 }
 
 $("nav-home").addEventListener("click", () => void goHome());
+document.querySelector(".topbar")!.addEventListener("click", (e) => {
+  const g = (e.target as HTMLElement).closest<HTMLElement>("[data-goto]");
+  if (g) selectTab(g.dataset.goto!);
+});
 $("brand").addEventListener("click", (e) => {
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
   e.preventDefault();

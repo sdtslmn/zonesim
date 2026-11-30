@@ -12,15 +12,22 @@
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" id="brand" href="./" title="Back to the start page">ZoneSim <span class="tag">simulated plant, nothing real is touched</span></a>
-      <nav>
+      <a class="brand" id="brand" href="./" title="Back to the start page"><span class="brand-mark" aria-hidden="true"></span>ZoneSim</a>
+      <button id="nav-home" class="icon-btn" data-icon="home" title="Back to the start page" aria-label="Home"></button>
+      <nav class="topnav tabs" role="tablist" aria-label="Watch">
+        <button class="tab" data-tab="map" data-icon="map">Map</button>
+        <button class="tab" data-tab="hmi" data-icon="hmi">HMI</button>
+        <button class="tab" data-tab="plant" data-icon="plant">Plant</button>
+        <button class="tab" data-tab="monitor" data-icon="monitor">Monitor</button>
+      </nav>
+      <div class="top-right">
         <div class="site-menu" id="site-menu-wrap">
-          <button id="site-chip" class="link site-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="site-menu" title="Change the plant">Site</button>
+          <button id="site-chip" class="site-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="site-menu" title="Change the plant">Site</button>
           <div class="menu" id="site-menu" role="menu" aria-label="Change the plant" hidden></div>
         </div>
-        <button id="nav-home" class="link" title="Back to the start page">Home</button>
-        <a id="nav-repo" class="link repo-link" href="https://github.com/sdtslmn/zonesim" target="_blank" rel="noopener">GitHub</a>
-      </nav>
+        <button class="icon-btn" data-goto="help" data-icon="help" title="Help" aria-label="Help"></button>
+        <a id="nav-repo" class="icon-btn repo-link" href="https://github.com/sdtslmn/zonesim" target="_blank" rel="noopener" title="Source on GitHub" aria-label="Source on GitHub"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1.1.4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.5 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.6.8.6 1.6v2.4c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5z"/></svg></a>
+      </div>
     </header>
     <nav class="mobile-tabs" aria-label="Panels">
       <button class="tab" data-tab="labs">Labs</button>
@@ -33,10 +40,13 @@
     </nav>
     <main class="app" id="app">
       <aside class="side" id="side">
-        <div class="tabs" role="tablist" aria-label="Learn">
-          <button class="tab" data-tab="labs">Labs</button>
-          <button class="tab" data-tab="help">Help</button>
-          <button class="tab" data-tab="site">Site</button>
+        <div class="side-tabs" role="tablist" aria-label="Learn">
+          <button class="tab" data-tab="labs" data-icon="labs">Labs</button>
+          <button class="tab" data-tab="help" data-icon="help">Help</button>
+          <button class="tab" data-tab="site" data-icon="site">Site</button>
+        </div>
+        <div class="side-tools" id="side-tools" hidden>
+          <label class="filter"><span data-icon="search" data-icon-size="16"></span><input id="lab-filter" type="search" placeholder="Filter labs..." aria-label="Filter labs" autocomplete="off" /></label>
         </div>
         <div class="side-body" id="panel"></div>
       </aside>
@@ -45,27 +55,26 @@
         <div class="jobbar" id="jobbar"></div>
         <div class="view">
           <div class="view-head">
-            <div class="tabs" role="tablist" aria-label="Watch">
-              <button class="tab" data-tab="map">Map</button>
-              <button class="tab" data-tab="hmi">HMI</button>
-              <button class="tab" data-tab="plant">Plant</button>
-              <button class="tab" data-tab="monitor">Monitor</button>
-            </div>
+            <button id="side-toggle" class="icon-btn" data-icon="panel" title="Hide or show the left panel" aria-label="Hide or show the left panel"></button>
+            <span class="view-tile" id="view-tile" aria-hidden="true"></span>
+            <div class="view-title"><b id="view-name">Map</b><span id="view-sub"></span></div>
             <div id="strip-slot"></div>
           </div>
           <div class="view-body" id="view"></div>
         </div>
         <div class="dock" id="dock">
           <div class="dock-head" id="dock-head" role="separator" aria-orientation="horizontal" aria-label="Resize the terminal" tabindex="0">
-            <span class="grip" aria-hidden="true"></span>
+            <span class="dock-tile" data-icon="terminal" data-icon-size="16" aria-hidden="true"></span>
             <span class="dock-title">Terminal</span>
             <span class="meta" id="dock-where"></span>
+            <span class="font-ctl" title="Terminal font size"><button id="font-down" class="mini" data-icon="minus" data-icon-size="14" aria-label="Smaller text"></button><span id="font-size">14px</span><button id="font-up" class="mini" data-icon="plus" data-icon-size="14" aria-label="Larger text"></button></span>
             <button id="dock-toggle" class="icon" aria-label="Fold the terminal" title="Fold or unfold the terminal">▾</button>
           </div>
           <div class="dock-body"><div id="terminal"></div></div>
         </div>
       </section>
     </main>
+    <footer class="statusbar" id="statusbar"></footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
