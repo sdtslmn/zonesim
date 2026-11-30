@@ -3,6 +3,14 @@
 ZoneSim is being reworked around jobs: the people who work on a plant. Each
 release adds one of them.
 
+## In 0.7.1
+
+- A brighter look: the views are icon tabs in the top bar, the Labs list
+  has a filter, sections per plant and a dot per lab that turns green when
+  it is done, and the job bar, the view and the terminal sit in cards
+- The terminal has font size buttons, the left panel can be hidden, and a
+  status bar shows whether the plant is running, the lab and the plant time
+
 ## In 0.7
 
 - The SOC analyst job gets an OT monitoring console, the Monitor tab:

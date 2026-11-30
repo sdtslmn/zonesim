@@ -216,16 +216,20 @@ each tab shows.
 
 ## The screen
 
-Labs, Help and Site are on the left. Above the map, pick your job: it sets
+The top bar has the views: the network map, the HMI, the plant view and the
+OT monitor. The HMI shows what the operator sees; the plant view shows the
+real process; the monitor shows what the IDS sensor sees. On its right, the
+plant switcher changes plant in one click.
+
+Labs, Help and Site are on the left, with a filter to find a lab and a dot
+that turns green when you finish one. In the middle, pick your job: it sets
 where the terminal is connected (the HMI, a switch, the firewall, the
 console or a host in the office) and gives you the commands that job uses
-most. The network map, the HMI, the plant view and the OT monitor are on the
-top right, with a status strip. The HMI shows what the operator sees; the
-plant view shows the real process; the monitor shows what the IDS sensor
-sees. The terminal is docked at the bottom:
-drag its edge to resize it, or fold it away. The **Site** button in the top
-bar switches plant in one click, and **Home** brings you back to the start
-page. On a phone the panels stack behind a tab bar.
+most. The terminal is docked at the bottom: drag its edge to resize it,
+change the font size, or fold it away. The status bar along the bottom shows
+whether the plant is running, the lab you are in and the plant time. The
+panel button hides the left side when you need room. On a phone the panels
+stack behind a tab bar.
 
 ## Run it on your computer
 

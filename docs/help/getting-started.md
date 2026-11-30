@@ -24,23 +24,24 @@ Nothing leaves your browser and nothing real is touched.
 
 ## The screen
 
-- **Left**: the **Labs** list and the current lab, this **Help**, and the
-  **Site** tab where you pick or load a plant.
-- **Above the map**: your **job**. Operator, network engineer, SOC analyst
-  or attacker. Each job connects the terminal to the places that person
-  works from and offers the commands they use most.
-- **Top right**: the **Map** of the network with live traffic, the **HMI**
-  (the operator screen, see [The HMI screen](hmi.md)), and the **Plant** view
-  with the real process, data flows, design checks and alerts, and the
+- **Top bar**: the views. The **Map** of the network with live traffic, the
+  **HMI** (the operator screen, see [The HMI screen](hmi.md)), the **Plant**
+  view with the real process, data flows, design checks and alerts, and the
   **Monitor**, the SOC analyst's console (see [The OT monitor](monitor.md)).
-  The strip above them shows the plant at a glance.
+  On the right, the plant switcher changes plant in one click or loads your
+  own site. **Home** (or the ZoneSim name) takes you back to the start page.
+- **Left**: the **Labs** list with a filter and a dot per lab that turns
+  green when you finish it, the current lab, this **Help**, and the **Site**
+  tab where you pick or load a plant.
+- **Middle**: your **job**. Operator, network engineer, SOC analyst or
+  attacker. Each job connects the terminal to the places that person works
+  from and offers the commands they use most. Below it, the view you picked,
+  with the strip that shows the plant at a glance. The panel button next to
+  the view's name hides the left side.
 - **Bottom**: the **terminal**. Drag its top edge to make it taller or
-  shorter, or fold it away with the arrow button. ZoneSim remembers your
-  layout.
-
-- **Top bar**: the **Site** button opens a menu to switch plant in one
-  click, or load your own site. **Home** (or the ZoneSim name) takes you
-  back to the start page: the lab list and a fresh console on your plant.
+  shorter, change the font size with the minus and plus buttons, or fold it
+  away with the arrow. ZoneSim remembers your layout. Under it, the status
+  bar shows whether the plant is running, the lab and the plant time.
 
 On a phone the panels stack, with a tab bar at the top.
 
