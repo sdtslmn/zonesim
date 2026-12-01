@@ -7,16 +7,17 @@ vendor access through a DMZ, and investigate the alerts when someone attacks
 the plant. Pick a job (operator, network engineer, SOC analyst or attacker)
 and work from where that person works: the HMI, the firewall and switches in
 their own command lines (FortiOS, Hirschmann HiOS, Cisco IOS), the OT
-monitoring console, or a foothold in the office. There are four plants to practise on (a water
-treatment plant, a gas compressor station, a data centre and a metro line),
-46 labs, and you can load your own site. It runs in your browser, and nothing real is
-touched.
+monitoring console, or a foothold in the office. There are seven plants to
+practise on (a water treatment plant, a gas compressor station, a data
+centre, a metro line, a desalination plant, an electrical substation and a
+juice filling line), 82 labs, and you can load your own site. It runs in
+your browser, and nothing real is touched.
 
 **Try it in your browser: [sdtslmn.github.io/zonesim](https://sdtslmn.github.io/zonesim/)**
 
 ![ZoneSim during a lab: the lab on the left, the network map with a dropped Modbus write on the top right, and the terminal docked at the bottom](docs/images/web-lab.png)
 
-*Lab 7, after the zones and conduits are in place: the historian's Modbus
+*Lab 7, with the function code filter in place: the historian's Modbus
 write is dropped at the operations to control conduit. Every new session
 starts from the flat network as found; the labs build this design step by
 step. [Open this lab](https://sdtslmn.github.io/zonesim/?lab=i03), or see the
@@ -32,6 +33,10 @@ step. [Open this lab](https://sdtslmn.github.io/zonesim/?lab=i03), or see the
   the chilled water pumps and the servers shut down within minutes. On the
   metro, open the feeder breaker and trains are stranded in the tunnel, or
   bypass the emergency trip and the third rail goes live with a crew on it.
+  At the desalination plant, bypass the high-pressure trip and the membranes
+  are destroyed; at the substation, block the protection relay and a fault
+  on a feeder burns out both transformers; on the juice line, bypass the
+  CCP controller and under-pasteurised juice goes into the bottles.
 - **Watch it as a SOC analyst.** An OT monitoring console shows what the
   IDS sensor sees: an asset inventory with controller firmware, who talks to
   whom, the packets, and alerts mapped to MITRE ATT&CK for ICS with what to
@@ -90,11 +95,29 @@ has its own set, from a tour to a full zone and conduit design.
 | 11. Someone bypassed the safety system | 11. Segment the whole station from scratch | 11. Segment the whole facility from scratch | 11. The OCC is evacuated, take over from the BOCC |
 | 12. Segment the whole plant from scratch | | | 12. Segment the whole line from scratch |
 
+| Desalination Plant 1 | Electrical Substation 1 | Food and Beverage Line 1 |
+|---|---|---|
+| 1. Get to know the desalination plant | 1. Get to know the substation | 1. Get to know the juice line |
+| 2. Read the RO train over Modbus | 2. Read the substation over Modbus | 2. Read the line over Modbus |
+| 3. Raise production for the summer peak | 3. Lower the voltage to cut peak demand | 3. Speed up the filler for a big order |
+| 4. Stopping the city's water from the office | 4. Switching off the hospital from the office | 4. Stopping the line from the office |
+| 5. Group the plant into zones | 5. Group the substation into zones | 5. Group the line into zones |
+| 6. Connect the zones with conduits | 6. Connect the zones with conduits | 6. Connect the zones with conduits |
+| 7. Make the historian and the HMI read-only where they should be | 7. Nobody blocks the protection from the network | 7. Nobody bypasses the CCP from the network |
+| 8. Plant builder support through a jump host | 8. Protection vendor support through a jump host | 8. Filler maker support through a jump host |
+| 9. The plant keeps tripping | 9. The industrial park keeps losing power | 9. Thousands of bottles out of spec |
+| 10. The pressure is climbing and the trip is bypassed | 10. Someone tried to close onto an earthed feeder | 10. Under-pasteurised juice in the bottles |
+| 11. The analyser says the water is fine | 11. Lock down the control centre link | 11. Lock down the MES link |
+| 12. Segment the whole plant from scratch | 12. Segment the whole substation from scratch | 12. Segment the whole line from scratch |
+
 Link straight to a lab with `?lab=`, for example
 [?lab=i03](https://sdtslmn.github.io/zonesim/?lab=i03) (Water Treatment Plant 1),
 [?lab=g09](https://sdtslmn.github.io/zonesim/?lab=g09) (compressor station),
-[?lab=d10](https://sdtslmn.github.io/zonesim/?lab=d10) (data centre) or
-[?lab=m10](https://sdtslmn.github.io/zonesim/?lab=m10) (metro).
+[?lab=d10](https://sdtslmn.github.io/zonesim/?lab=d10) (data centre),
+[?lab=m10](https://sdtslmn.github.io/zonesim/?lab=m10) (metro),
+[?lab=r10](https://sdtslmn.github.io/zonesim/?lab=r10) (desalination),
+[?lab=e10](https://sdtslmn.github.io/zonesim/?lab=e10) (substation) or
+[?lab=f10](https://sdtslmn.github.io/zonesim/?lab=f10) (juice line).
 
 ## The plants
 
@@ -104,9 +127,13 @@ Link straight to a lab with `?lab=`, for example
 | [Gas Compressor Station 1](sites/gas-compressor-1.yaml) | Pipeline compressor with discharge pressure control, anti-surge recycle, ESD trip, relief valve | ucp-1, esd-1, flow computer fc-1 | the pipeline control centre over a WAN, the compressor maker over the internet |
 | [Data Centre 1](sites/data-centre-1.yaml) | N+1 chillers, chilled water pumps, CRAH units, IT load and PUE | cpc-1, fire panel fp-1, power meter pm-1 | BMS, DCIM, a customer portal for colocation tenants, the chiller vendor |
 | [Metro Line 1](sites/metro-line-1.yaml) | Traction power (rectifier, 750 V DC feeder with overcurrent protection), trains, tunnel ventilation with fire mode | traction power tps-1, tunnel ventilation tvc-1, emergency trip system ets-1 | SCADA, historian and engineering at the OCC over the backbone, a passive backup OCC, the traction power maker over the internet |
+| [Desalination Plant 1](sites/desalination-1.yaml) | Seawater reverse osmosis: intake, high-pressure pump, membranes, recovery control, a conductivity analyser that diverts off-spec water, a product tank | ro-plc, high-pressure trip sis-1, analyser qa-1 | historian and report server, the water authority reading production reports, the plant builder over the internet |
+| [Electrical Substation 1](sites/substation-1.yaml) | 132/33 kV: two lines, two transformers with thermal limits, three feeders, an earth switch interlock, under-frequency load shedding, voltage control | RTU rtu-1, protection relay prot-1, power quality meter pqm-1 | the regional control centre over the utility WAN, historian, the protection vendor over the internet |
+| [Food and Beverage Line 1](sites/food-beverage-1.yaml) | A juice line: brix dosing, a pasteuriser, the flow diversion valve, a filler and an inspection station | line-plc, CCP controller ccp-1, inspection qc-1 | an MES with recipes and batch records, the filler maker over the internet |
 
-Every plant starts on one flat network, with every data flow working and
-most security checks failing. Water Treatment Plant 1 also comes as
+Plants are named by type and number, so your own copy can be Water
+Treatment Plant 2 or Substation 4. Every plant starts on one flat network,
+with every data flow working and most security checks failing. Water Treatment Plant 1 also comes as
 [water-treatment-1-segmented](sites/water-treatment-1-segmented.yaml), the same plant with the
 finished design, to compare with yours. The plants, devices, vendors and
 register maps are fictional.
@@ -116,6 +143,12 @@ register maps are fictional.
 ![Data Centre 1 in lab D4: the chilled water pumps were stopped from the office PC and the cold aisle is above the recommended 27 °C](docs/images/web-dc.png)
 
 ![Metro Line 1 after one Modbus write from the office PC opened the feeder breaker: four trains stranded in the tunnel, shown on the OCC SCADA's HMI](docs/images/web-metro.png)
+
+![Desalination Plant 1 in lab R10: the high-pressure trip is bypassed and the recovery setpoint raised, so the feed pressure is climbing towards the membrane limit](docs/images/web-desal.png)
+
+![Electrical Substation 1 in lab E4: one Modbus write from the office PC opened feeder F3 to the hospital and the water pumping station, shown on the substation HMI](docs/images/web-substation.png)
+
+![Food and Beverage Line 1 in lab F10: the CCP controller is bypassed and the pasteuriser runs below the legal minimum, so under-pasteurised juice is going into the bottles](docs/images/web-food.png)
 
 For example, Water Treatment Plant 1's hosts:
 
@@ -159,7 +192,7 @@ The full guide is in [docs/help/customize.md](docs/help/customize.md), and
 [schema/site.schema.json](schema/site.schema.json) gives completion in
 editors such as VS Code.
 
-![The Site tab after loading a custom site: 12 of 12 labs run on it, and the lab text uses the site's own names](docs/images/web-site.png)
+![The Site tab after loading Water Treatment Plant 2, a copy of Water Treatment Plant 1 with its own names and addresses: all 12 of its labs run on it](docs/images/web-site.png)
 
 ## A taste of the console
 

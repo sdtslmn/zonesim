@@ -3,6 +3,19 @@
 ZoneSim is being reworked around jobs: the people who work on a plant. Each
 release adds one of them.
 
+## In 0.8
+
+- Plants are named by type and number: Water Treatment Plant 1, Gas
+  Compressor Station 1, Data Centre 1, Metro Line 1. Old site ids, links and
+  `extends:` values still work
+- Three new plants, each with 12 labs: Desalination Plant 1 (seawater
+  reverse osmosis with a high-pressure trip and a water quality analyser),
+  Electrical Substation 1 (132/33 kV with a protection relay, an earth
+  switch interlock, under-frequency load shedding and a regional control
+  centre) and Food and Beverage Line 1 (a juice line with a pasteuriser, a
+  CCP controller for food safety, a filler and an MES)
+- Each new plant has its own HMI screen and plant view (82 labs in all)
+
 ## In 0.7.1
 
 - A brighter look: the views are icon tabs in the top bar, the Labs list
@@ -139,7 +152,8 @@ release adds one of them.
 ZoneSim stays a standalone project with no dependencies on other simulator
 repos.
 
-- More plants: an electrical substation (with DNP3 or IEC 61850) and a wastewater pumping station
+- More plants: a wastewater pumping station, an oil terminal, a pharmaceutical batch process
+- The substation with DNP3 or IEC 61850 next to Modbus
 - Metro: signalling interfaces, platform screen doors, and IEC 60870-5-104 for the traction power SCADA
 - DNP3 next to Modbus, and a second site connected over a WAN
 - More scenarios: ransomware spreading from the office, an insider on the

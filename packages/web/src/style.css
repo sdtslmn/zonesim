@@ -1168,9 +1168,20 @@ svg.mimic .box.standby rect {
   stroke-dasharray: 4 3;
 }
 
-svg.mimic .box.off rect {
+svg.mimic .box.off rect,
+svg.mimic .box.bad rect {
   fill: #fdecea;
   stroke: var(--bad);
+}
+
+svg.mimic .label.warn {
+  fill: var(--warn);
+  font-weight: 600;
+}
+
+svg.mimic .label.bad {
+  fill: var(--bad);
+  font-weight: 600;
 }
 
 svg.mimic .hall {
@@ -3770,4 +3781,76 @@ details.why summary,
 
 .mon-tabs {
   background: var(--panel);
+}
+
+/* single-line diagrams (substation) */
+
+.hmi-svg .h-line {
+  stroke: #8a8f98;
+  stroke-width: 2.5;
+  fill: none;
+}
+
+.hmi-svg .h-line.live,
+.hmi-svg .h-bus.live {
+  stroke: #2d3138;
+}
+
+.hmi-svg .h-bus {
+  stroke: #8a8f98;
+  stroke-width: 6;
+  fill: none;
+}
+
+.hmi-svg .h-cb {
+  fill: #e6e7ea;
+  stroke: #2d3138;
+  stroke-width: 2;
+}
+
+.hmi-svg .h-cb.closed {
+  fill: #2d3138;
+}
+
+.hmi-svg .h-cb.stale {
+  stroke: #c026d3;
+}
+
+.hmi-svg .h-tx circle {
+  fill: none;
+  stroke: #8a8f98;
+  stroke-width: 2;
+}
+
+.hmi-svg .h-tx.live circle {
+  stroke: #2d3138;
+}
+
+svg.mimic .busbar {
+  stroke: #9aa5b1;
+  stroke-width: 5;
+}
+
+svg.mimic .busbar.live {
+  stroke: #1f6feb;
+}
+
+svg.mimic .breaker {
+  fill: #fff;
+  stroke: #5f6b7a;
+  stroke-width: 1.5;
+}
+
+svg.mimic .breaker.closed {
+  fill: #5f6b7a;
+}
+
+svg.mimic .txsym circle {
+  fill: none;
+  stroke: #9aa5b1;
+  stroke-width: 1.8;
+}
+
+svg.mimic .txsym.on circle {
+  stroke: #1f6feb;
 }

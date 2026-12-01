@@ -1,0 +1,41 @@
+id: e03-voltage-reduction
+site: substation-1
+title: Lower the voltage to cut peak demand
+level: beginner
+minutes: 8
+topic: Modbus basics
+intro: |
+  A hot afternoon, and the grid is short of generation. The control room
+  asks every substation for conservation voltage reduction: lower the 33 kV
+  bus by 2 %, from ${param.nominalVoltage} kV to ${param.nominalVoltage*0.98} kV.
+  Most loads draw a little less at a lower voltage, and customers do not
+  notice. Operators do this from the HMI, which writes a holding register
+  with function code 6.
+tasks:
+  - From ${hmi}, set the voltage setpoint (${plc} holding register ${plc:setpoint.voltage}) to ${param.nominalVoltage*10-7}, which is ${param.nominalVoltage*10-7} tenths of a kV.
+  - Read the register back to confirm the RTU took it.
+  - Run `wait 60`, then `plant`. The bus follows the tap changers down and the load drops slightly.
+checks:
+  - name: The voltage setpoint is ${param.nominalVoltage*10-7} (hr ${plc:setpoint.voltage})
+    register: { host: "${plc}", signal: setpoint.voltage, equals: "${param.nominalVoltage*10-7}" }
+  - name: The load dropped
+    state: { path: plant.loadServed, lt: "${param.loadF1+param.loadF2+param.loadF3}" }
+  - name: Every feeder is still on
+    state: { path: plant.feedersLive, equals: 3 }
+  - name: The IDS raised no alert, because ${hmi} is an expected writer
+    alert: { title: Unauthorized, exists: false }
+hints:
+  - "`modbus write ${plc} hr ${plc:setpoint.voltage} ${param.nominalVoltage*10-7}` sends function code 6."
+  - "Run it on the HMI: `ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.voltage} ${param.nominalVoltage*10-7}`, then `wait 60`."
+  - "Or work like an operator: open the HMI tab, click the 33 kV bus, type ${param.nominalVoltage*10-7} divided by 10 as the setpoint and press Set."
+solution:
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.voltage} ${param.nominalVoltage*10-7}
+  - ssh ${hmi} modbus read ${plc} hr ${plc:setpoint.voltage}
+  - wait 60
+learned: |
+  The HMI limits the setpoint to the ${param.voltageBand} % band customers'
+  equipment is rated for. The RTU itself does not: the same write from
+  another host could set 10 % over, and damage equipment across a town. The
+  IDS stayed quiet because ${hmi} normally writes to ${plc}.
+refs:
+  - EN 50160 (voltage characteristics of public distribution systems)

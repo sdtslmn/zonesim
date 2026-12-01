@@ -47,7 +47,10 @@
             "water-tank",
             "gas-compressor",
             "dc-cooling",
-            "metro-line"
+            "metro-line",
+            "desal-ro",
+            "substation",
+            "food-line"
           ],
           "description": "The process the plant runs"
         },
@@ -64,11 +67,11 @@
             },
             "tank": {
               "type": "string",
-              "default": "T-101"
+              "default": "T-301"
             },
             "pump": {
               "type": "string",
-              "default": "CHWP-1"
+              "default": "P-201"
             },
             "dosing": {
               "type": "string",
@@ -120,7 +123,7 @@
             },
             "substation": {
               "type": "string",
-              "default": "TPSS-1"
+              "default": "SS-1"
             },
             "rectifier": {
               "type": "string",
@@ -141,6 +144,90 @@
             "tunnel": {
               "type": "string",
               "default": "Central to Quay tunnel"
+            },
+            "intake": {
+              "type": "string",
+              "default": "SWP-1"
+            },
+            "hpp": {
+              "type": "string",
+              "default": "HPP-1"
+            },
+            "train": {
+              "type": "string",
+              "default": "RO train 1"
+            },
+            "analyser": {
+              "type": "string",
+              "default": "QA-1"
+            },
+            "outfall": {
+              "type": "string",
+              "default": "brine outfall"
+            },
+            "city": {
+              "type": "string",
+              "default": "city network"
+            },
+            "line1": {
+              "type": "string",
+              "default": "L1"
+            },
+            "line2": {
+              "type": "string",
+              "default": "L2"
+            },
+            "tx1": {
+              "type": "string",
+              "default": "T1"
+            },
+            "tx2": {
+              "type": "string",
+              "default": "T2"
+            },
+            "f1": {
+              "type": "string",
+              "default": "F1"
+            },
+            "f2": {
+              "type": "string",
+              "default": "F2"
+            },
+            "f3": {
+              "type": "string",
+              "default": "F3"
+            },
+            "f1name": {
+              "type": "string",
+              "default": "industrial park"
+            },
+            "f2name": {
+              "type": "string",
+              "default": "residential"
+            },
+            "f3name": {
+              "type": "string",
+              "default": "hospital and water pumping"
+            },
+            "pasteuriser": {
+              "type": "string",
+              "default": "PHE-1"
+            },
+            "fdv": {
+              "type": "string",
+              "default": "FDV-1"
+            },
+            "filler": {
+              "type": "string",
+              "default": "FL-1"
+            },
+            "inspection": {
+              "type": "string",
+              "default": "QC-1"
+            },
+            "product": {
+              "type": "string",
+              "default": "orange juice"
             }
           },
           "additionalProperties": {
@@ -168,9 +255,9 @@
             "demand": {
               "type": "number",
               "minimum": 1,
-              "maximum": 100,
-              "default": 35,
-              "description": "Gas the downstream customers take, % of design flow"
+              "maximum": 100000,
+              "default": 400,
+              "description": "City demand drawn from the product tank, m³/h"
             },
             "startLevel": {
               "type": "number",
@@ -293,10 +380,10 @@
             },
             "tripPressure": {
               "type": "number",
-              "minimum": 0,
-              "maximum": 300,
-              "default": 75,
-              "description": "Default safety trip pressure (PSHH), bar"
+              "minimum": 5,
+              "maximum": 120,
+              "default": 78,
+              "description": "Default safety trip setting, bar"
             },
             "reliefPressure": {
               "type": "number",
@@ -455,9 +542,9 @@
             "faultCurrent": {
               "type": "number",
               "minimum": 100,
-              "maximum": 100000,
+              "maximum": 200000,
               "default": 12000,
-              "description": "Current of a short circuit on the line, A"
+              "description": "Current of a bolted fault on a feeder, A"
             },
             "tunnelShare": {
               "type": "number",
@@ -469,9 +556,9 @@
             "ambient": {
               "type": "number",
               "minimum": -20,
-              "maximum": 45,
-              "default": 26,
-              "description": "Tunnel temperature with no trains, °C"
+              "maximum": 55,
+              "default": 30,
+              "description": "Ambient temperature, °C"
             },
             "fanStart": {
               "type": "number",
@@ -500,6 +587,307 @@
               "maximum": 36000,
               "default": 1800,
               "description": "How long a work crew stays on the track once a possession starts, s"
+            },
+            "feedFlow": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1000,
+              "description": "Seawater flow through the train, m³/h"
+            },
+            "recovery": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 70,
+              "default": 45,
+              "description": "Default recovery setpoint, %"
+            },
+            "nominalPressure": {
+              "type": "number",
+              "minimum": 5,
+              "maximum": 120,
+              "default": 60,
+              "description": "Feed pressure at the default recovery, bar"
+            },
+            "pressurePerPercent": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10,
+              "default": 1.4,
+              "description": "Feed pressure rise per percent of recovery, bar"
+            },
+            "pressureTau": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 60,
+              "description": "How fast the feed pressure follows the recovery, s"
+            },
+            "highPressure": {
+              "type": "number",
+              "minimum": 5,
+              "maximum": 120,
+              "default": 70,
+              "description": "High pressure alarm, bar"
+            },
+            "membraneMax": {
+              "type": "number",
+              "minimum": 5,
+              "maximum": 150,
+              "default": 83,
+              "description": "Membranes are damaged above this pressure, bar"
+            },
+            "permeateCond": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5000,
+              "default": 350,
+              "description": "Permeate conductivity at the default recovery, µS/cm"
+            },
+            "condPerPercent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50,
+              "default": 8,
+              "description": "Conductivity rise per percent of recovery, % of the default"
+            },
+            "condLimit": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5000,
+              "default": 500,
+              "description": "Default product water limit; above it the permeate is diverted, µS/cm"
+            },
+            "damagedCond": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 50000,
+              "default": 4000,
+              "description": "Permeate conductivity with damaged membranes, µS/cm"
+            },
+            "tankMinutes": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 6000,
+              "default": 60,
+              "description": "Product tank size, minutes of demand"
+            },
+            "tankStart": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 60,
+              "description": "Product tank level at the start, %"
+            },
+            "lowLevel": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 20,
+              "description": "Product tank low alarm, %"
+            },
+            "suctionTrip": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 5,
+              "description": "The high-pressure pump trips this long after the intake stops, s"
+            },
+            "txRating": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "default": 40,
+              "description": "Rating of each transformer, MVA"
+            },
+            "loadF1": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 22,
+              "description": "Load on feeder F1 (industrial park), MW"
+            },
+            "loadF2": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 18,
+              "description": "Load on feeder F2 (residential), MW"
+            },
+            "loadF3": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 10,
+              "description": "Load on feeder F3 (hospital and water pumping), MW"
+            },
+            "nominalVoltage": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 33,
+              "description": "Nominal bus voltage, kV"
+            },
+            "voltageBand": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 5,
+              "description": "Allowed voltage band either side of nominal, %"
+            },
+            "loadVoltageFactor": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 3,
+              "default": 0.8,
+              "description": "Load change per percent of voltage change, %"
+            },
+            "shedFrequency": {
+              "type": "number",
+              "minimum": 45,
+              "maximum": 50,
+              "default": 48.8,
+              "description": "Default under-frequency load shedding setting, Hz"
+            },
+            "overloadShed": {
+              "type": "number",
+              "minimum": 80,
+              "maximum": 200,
+              "default": 105,
+              "description": "The RTU sheds feeders when a transformer stays above this loading, %"
+            },
+            "tempRise": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 150,
+              "default": 75,
+              "description": "Winding temperature rise at full load, K"
+            },
+            "thermalTau": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 10000,
+              "default": 300,
+              "description": "Winding temperature time constant, s"
+            },
+            "tempAlarm": {
+              "type": "number",
+              "minimum": 50,
+              "maximum": 200,
+              "default": 110,
+              "description": "Winding temperature alarm, °C"
+            },
+            "tempTrip": {
+              "type": "number",
+              "minimum": 50,
+              "maximum": 250,
+              "default": 140,
+              "description": "Transformer thermal trip, °C"
+            },
+            "pickup": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 800,
+              "description": "Default feeder overcurrent pickup of the protection relay, A"
+            },
+            "damageTime": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 60,
+              "default": 3,
+              "description": "A fault left this long damages the transformers, s"
+            },
+            "flow": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 12000,
+              "description": "Product flow through the pasteuriser, L/h"
+            },
+            "pastTemp": {
+              "type": "number",
+              "minimum": 40,
+              "maximum": 140,
+              "default": 75,
+              "description": "Default pasteurisation setpoint, °C"
+            },
+            "legalMin": {
+              "type": "number",
+              "minimum": 40,
+              "maximum": 140,
+              "default": 72,
+              "description": "Legal minimum temperature at the holding tube, °C"
+            },
+            "highTrip": {
+              "type": "number",
+              "minimum": 40,
+              "maximum": 150,
+              "default": 90,
+              "description": "Default CCP high temperature trip (cuts the steam), °C"
+            },
+            "tempTau": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 20,
+              "description": "How fast the outlet temperature follows the steam, s"
+            },
+            "regenTemp": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 40,
+              "description": "Product temperature with no steam (after regeneration), °C"
+            },
+            "brix": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 70,
+              "default": 11,
+              "description": "Default brix (sugar content) setpoint, °Bx"
+            },
+            "brixTol": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10,
+              "default": 0.5,
+              "description": "Brix tolerance either side of the recipe, °Bx"
+            },
+            "brixTau": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 3600,
+              "default": 60,
+              "description": "How fast the brix follows its setpoint, s"
+            },
+            "fillerSpeed": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "default": 300,
+              "description": "Default filler speed, bottles per minute"
+            },
+            "fillerCapacity": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "default": 360,
+              "description": "Rated filler speed, bottles per minute"
+            },
+            "rejectBase": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50,
+              "default": 0.5,
+              "description": "Normal reject rate at the inspection, %"
+            },
+            "bufferSeconds": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 3600,
+              "default": 60,
+              "description": "The filler bowl keeps the filler running this long without product, s"
             }
           },
           "additionalProperties": false
@@ -884,7 +1272,77 @@
                         "fire.mode_active",
                         "temp.tunnel",
                         "crew.on_track",
-                        "sis.current"
+                        "sis.current",
+                        "intake.run",
+                        "hpp.run",
+                        "quality.auto",
+                        "setpoint.recovery",
+                        "setpoint.cond_limit",
+                        "cal.span",
+                        "intake.running",
+                        "hpp.running",
+                        "alarm.off_spec",
+                        "alarm.low_level",
+                        "alarm.suction",
+                        "quality.diverted",
+                        "pressure.feed",
+                        "flow.permeate",
+                        "recovery.actual",
+                        "level.product",
+                        "cond.permeate",
+                        "cb.l1",
+                        "cb.l2",
+                        "cb.t1",
+                        "cb.t2",
+                        "cb.f1",
+                        "cb.f2",
+                        "cb.f3",
+                        "es.f2",
+                        "interlock.enable",
+                        "shed.auto",
+                        "setpoint.voltage",
+                        "setpoint.shed_freq",
+                        "prot.block",
+                        "prot.pickup",
+                        "bus.live",
+                        "alarm.overload",
+                        "alarm.voltage",
+                        "alarm.temp",
+                        "shed.active",
+                        "interlock.blocked",
+                        "prot.tripped",
+                        "prot.blocked",
+                        "fault.active",
+                        "voltage.bus",
+                        "load.served",
+                        "load.demand",
+                        "loading.tx",
+                        "temp.tx",
+                        "freq",
+                        "prot.current",
+                        "power.reactive",
+                        "pf",
+                        "steam.auto",
+                        "filler.run",
+                        "setpoint.temp",
+                        "setpoint.brix",
+                        "ccp.bypass",
+                        "ccp.min_temp",
+                        "ccp.max_temp",
+                        "filler.running",
+                        "alarm.temp_low",
+                        "alarm.brix",
+                        "alarm.starved",
+                        "ccp.diverting",
+                        "ccp.bypassed",
+                        "ccp.high_trip",
+                        "temp.outlet",
+                        "ccp.temp",
+                        "brix",
+                        "speed.actual",
+                        "qc.good",
+                        "qc.rejects",
+                        "qc.reject_pct"
                       ],
                       "description": "The process signal this point exposes"
                     },
@@ -1001,7 +1459,77 @@
                         "fire.mode_active",
                         "temp.tunnel",
                         "crew.on_track",
-                        "sis.current"
+                        "sis.current",
+                        "intake.run",
+                        "hpp.run",
+                        "quality.auto",
+                        "setpoint.recovery",
+                        "setpoint.cond_limit",
+                        "cal.span",
+                        "intake.running",
+                        "hpp.running",
+                        "alarm.off_spec",
+                        "alarm.low_level",
+                        "alarm.suction",
+                        "quality.diverted",
+                        "pressure.feed",
+                        "flow.permeate",
+                        "recovery.actual",
+                        "level.product",
+                        "cond.permeate",
+                        "cb.l1",
+                        "cb.l2",
+                        "cb.t1",
+                        "cb.t2",
+                        "cb.f1",
+                        "cb.f2",
+                        "cb.f3",
+                        "es.f2",
+                        "interlock.enable",
+                        "shed.auto",
+                        "setpoint.voltage",
+                        "setpoint.shed_freq",
+                        "prot.block",
+                        "prot.pickup",
+                        "bus.live",
+                        "alarm.overload",
+                        "alarm.voltage",
+                        "alarm.temp",
+                        "shed.active",
+                        "interlock.blocked",
+                        "prot.tripped",
+                        "prot.blocked",
+                        "fault.active",
+                        "voltage.bus",
+                        "load.served",
+                        "load.demand",
+                        "loading.tx",
+                        "temp.tx",
+                        "freq",
+                        "prot.current",
+                        "power.reactive",
+                        "pf",
+                        "steam.auto",
+                        "filler.run",
+                        "setpoint.temp",
+                        "setpoint.brix",
+                        "ccp.bypass",
+                        "ccp.min_temp",
+                        "ccp.max_temp",
+                        "filler.running",
+                        "alarm.temp_low",
+                        "alarm.brix",
+                        "alarm.starved",
+                        "ccp.diverting",
+                        "ccp.bypassed",
+                        "ccp.high_trip",
+                        "temp.outlet",
+                        "ccp.temp",
+                        "brix",
+                        "speed.actual",
+                        "qc.good",
+                        "qc.rejects",
+                        "qc.reject_pct"
                       ],
                       "description": "The process signal this point exposes"
                     },
@@ -1118,7 +1646,77 @@
                         "fire.mode_active",
                         "temp.tunnel",
                         "crew.on_track",
-                        "sis.current"
+                        "sis.current",
+                        "intake.run",
+                        "hpp.run",
+                        "quality.auto",
+                        "setpoint.recovery",
+                        "setpoint.cond_limit",
+                        "cal.span",
+                        "intake.running",
+                        "hpp.running",
+                        "alarm.off_spec",
+                        "alarm.low_level",
+                        "alarm.suction",
+                        "quality.diverted",
+                        "pressure.feed",
+                        "flow.permeate",
+                        "recovery.actual",
+                        "level.product",
+                        "cond.permeate",
+                        "cb.l1",
+                        "cb.l2",
+                        "cb.t1",
+                        "cb.t2",
+                        "cb.f1",
+                        "cb.f2",
+                        "cb.f3",
+                        "es.f2",
+                        "interlock.enable",
+                        "shed.auto",
+                        "setpoint.voltage",
+                        "setpoint.shed_freq",
+                        "prot.block",
+                        "prot.pickup",
+                        "bus.live",
+                        "alarm.overload",
+                        "alarm.voltage",
+                        "alarm.temp",
+                        "shed.active",
+                        "interlock.blocked",
+                        "prot.tripped",
+                        "prot.blocked",
+                        "fault.active",
+                        "voltage.bus",
+                        "load.served",
+                        "load.demand",
+                        "loading.tx",
+                        "temp.tx",
+                        "freq",
+                        "prot.current",
+                        "power.reactive",
+                        "pf",
+                        "steam.auto",
+                        "filler.run",
+                        "setpoint.temp",
+                        "setpoint.brix",
+                        "ccp.bypass",
+                        "ccp.min_temp",
+                        "ccp.max_temp",
+                        "filler.running",
+                        "alarm.temp_low",
+                        "alarm.brix",
+                        "alarm.starved",
+                        "ccp.diverting",
+                        "ccp.bypassed",
+                        "ccp.high_trip",
+                        "temp.outlet",
+                        "ccp.temp",
+                        "brix",
+                        "speed.actual",
+                        "qc.good",
+                        "qc.rejects",
+                        "qc.reject_pct"
                       ],
                       "description": "The process signal this point exposes"
                     },
@@ -1235,7 +1833,77 @@
                         "fire.mode_active",
                         "temp.tunnel",
                         "crew.on_track",
-                        "sis.current"
+                        "sis.current",
+                        "intake.run",
+                        "hpp.run",
+                        "quality.auto",
+                        "setpoint.recovery",
+                        "setpoint.cond_limit",
+                        "cal.span",
+                        "intake.running",
+                        "hpp.running",
+                        "alarm.off_spec",
+                        "alarm.low_level",
+                        "alarm.suction",
+                        "quality.diverted",
+                        "pressure.feed",
+                        "flow.permeate",
+                        "recovery.actual",
+                        "level.product",
+                        "cond.permeate",
+                        "cb.l1",
+                        "cb.l2",
+                        "cb.t1",
+                        "cb.t2",
+                        "cb.f1",
+                        "cb.f2",
+                        "cb.f3",
+                        "es.f2",
+                        "interlock.enable",
+                        "shed.auto",
+                        "setpoint.voltage",
+                        "setpoint.shed_freq",
+                        "prot.block",
+                        "prot.pickup",
+                        "bus.live",
+                        "alarm.overload",
+                        "alarm.voltage",
+                        "alarm.temp",
+                        "shed.active",
+                        "interlock.blocked",
+                        "prot.tripped",
+                        "prot.blocked",
+                        "fault.active",
+                        "voltage.bus",
+                        "load.served",
+                        "load.demand",
+                        "loading.tx",
+                        "temp.tx",
+                        "freq",
+                        "prot.current",
+                        "power.reactive",
+                        "pf",
+                        "steam.auto",
+                        "filler.run",
+                        "setpoint.temp",
+                        "setpoint.brix",
+                        "ccp.bypass",
+                        "ccp.min_temp",
+                        "ccp.max_temp",
+                        "filler.running",
+                        "alarm.temp_low",
+                        "alarm.brix",
+                        "alarm.starved",
+                        "ccp.diverting",
+                        "ccp.bypassed",
+                        "ccp.high_trip",
+                        "temp.outlet",
+                        "ccp.temp",
+                        "brix",
+                        "speed.actual",
+                        "qc.good",
+                        "qc.rejects",
+                        "qc.reject_pct"
                       ],
                       "description": "The process signal this point exposes"
                     },

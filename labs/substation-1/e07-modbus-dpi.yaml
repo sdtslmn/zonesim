@@ -1,0 +1,100 @@
+id: e07-modbus-dpi
+site: substation-1
+title: Nobody blocks the protection from the network
+level: intermediate
+minutes: 12
+topic: Deep packet inspection
+intro: |
+  Your conduits allow Modbus, and plain Modbus is all or nothing. The
+  historian only needs to read. The HMI and the engineering workstation
+  only need to read the relay: its settings are changed at the relay itself,
+  under a settings change procedure. And the control centre needs to read
+  and operate the RTU, not reprogram it.
+
+  Reads are function codes 1, 2, 3, 4 and 43. Writes are 5, 6, 15 and 16.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create protection --sl 3
+  - zone set ${control-centre.zone} --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add protection ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus
+  - fw allow ops-control from ${historian} to ${meter} modbus
+  - conduit create ops-prot operations protection
+  - fw allow ops-prot from ${historian} to ${sis} modbus
+  - conduit create control-prot control protection
+  - fw allow control-prot from ${hmi} to ${sis} modbus
+  - fw allow control-prot from ${ews} to ${sis} modbus
+  - conduit create wan-control ${control-centre.zone} control
+  - fw allow wan-control from ${control-centre} to ${plc} modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+tasks:
+  - "See the problem: `test ${ews} ${sis} modbus fc 5`. Function code 5 writes a coil, such as the one that blocks the protection."
+  - Limit the historian to reads towards ${plc} (it reads coils too, so use `fc read`), to 3 and 4 towards ${meter}, and to 2 and 4 towards ${sis}.
+  - Limit ${hmi} and ${ews} to reads on ${sis}.
+  - Limit the control centre to function codes 1 to 6 on ${plc}.
+  - "Prove it: from the historian, try `modbus write ${plc} coil ${plc:cb.f1} 0`. It should time out. Then find it in `fw log`."
+checks:
+  - name: The HMI cannot write to the relay
+    flow: { from: "${hmi}", to: "${sis}", service: modbus, fc: 5, expect: blocked }
+  - name: The engineering workstation cannot change the relay's settings over the network
+    flow: { from: "${ews}", to: "${sis}", service: modbus, fc: 6, expect: blocked }
+  - name: The historian cannot operate a breaker
+    flow: { from: "${historian}", to: "${plc}", service: modbus, fc: 5, expect: blocked }
+  - name: The control centre cannot reprogram ${plc}
+    flow: { from: "${control-centre}", to: "${plc}", service: modbus, fc: 16, expect: blocked }
+  - name: The control centre still operates the substation
+    required: ncc-rtu
+  - name: The historian still reads everything it records
+    required: historian-rtu
+  - name: The historian still reads the relay
+    required: historian-prot
+  - name: The HMI still shows the protection
+    required: hmi-prot
+  - name: Engineers still read the relay settings
+    required: ews-prot
+  - name: No host can write to the safety system
+    risk: sis-read-only
+  - name: The historian can only read
+    risk: historian-read-only
+  - name: You tried a breaker command from the historian and the firewall blocked it
+    command: fw log
+    outputMatches: '${historian}\s+${plc}\s+modbus fc (5|6|15|16)'
+hints:
+  - "`fw list ops-control` shows two rules. Delete both, then add `... to ${plc} modbus fc read` and `... to ${meter} modbus fc 3,4`."
+  - "On control-prot, replace both rules with `... modbus fc read`. On wan-control, use `fc 1,2,3,4,5,6`."
+  - "`ssh ${historian} modbus write ${plc} coil ${plc:cb.f1} 0` should time out, and `fw log` shows why."
+solution:
+  - fw delete ops-control 1
+  - fw delete ops-control 1
+  - fw allow ops-control from ${historian} to ${plc} modbus fc read
+  - fw allow ops-control from ${historian} to ${meter} modbus fc 3,4
+  - fw delete ops-prot 1
+  - fw allow ops-prot from ${historian} to ${sis} modbus fc 2,4
+  - fw delete control-prot 1
+  - fw delete control-prot 1
+  - fw allow control-prot from ${hmi} to ${sis} modbus fc read
+  - fw allow control-prot from ${ews} to ${sis} modbus fc read
+  - fw delete wan-control 1
+  - fw allow wan-control from ${control-centre} to ${plc} modbus fc 1,2,3,4,5,6
+  - "ssh ${historian} modbus write ${plc} coil ${plc:cb.f1} 0   # times out, as it should"
+learned: |
+  In 2016 an attack on the Ukrainian grid tried to knock out protection
+  relays at the same time as opening breakers. A relay that nobody can
+  block, set or silence over the network keeps doing its job whatever
+  happens to the SCADA. Settings changes belong at the relay, under change
+  control.
+refs:
+  - IEC 62443-3-3 SR 5.2 (zone boundary protection)
+  - MITRE ATT&CK for ICS T0837 (loss of protection)

@@ -256,10 +256,13 @@ const PLANT_KIND: Record<string, string> = {
   "gas-compressor-1": "gas pipeline",
   "metro-line-1": "metro",
   "data-centre-1": "data centre",
+  "desalination-1": "seawater desalination",
+  "substation-1": "electricity grid",
+  "food-beverage-1": "food and beverage",
 };
 
 /** Built-in sites in the order people see them. */
-const SITE_ORDER = ["water-treatment-1", "water-treatment-1-segmented", "gas-compressor-1", "data-centre-1", "metro-line-1"];
+const SITE_ORDER = ["water-treatment-1", "water-treatment-1-segmented", "gas-compressor-1", "data-centre-1", "metro-line-1", "desalination-1", "substation-1", "food-beverage-1"];
 
 /** A short description of a site for menus: its plant, and whether it is a built-in. */
 function siteKind(site: Site): string {
@@ -569,7 +572,10 @@ function sitePanel(): string {
   const own = !isBuiltin(site.id);
   let labsHtml: string;
   if (state.checking) labsHtml = `<p class="meta">Checking which labs run on this site…</p>`;
-  else if (!fits.length) labsHtml = `<p class="meta">All ${labs.length} labs were written for this site.</p>`;
+  else if (!fits.length) {
+    const mine = labs.filter((l) => l.site === site.id).length;
+    labsHtml = `<p class="meta">${mine ? `${mine} labs were written for this plant.` : "No labs were written for this plant."} The labs of the other plants run on their own plant.</p>`;
+  }
   else {
     const ok = fits.filter((f) => f.ok).length;
     labsHtml = `<p>${ok} of ${fits.length} labs run on this site.${ok < fits.length ? " The others run on the plant they were written for." : ""}</p>`;

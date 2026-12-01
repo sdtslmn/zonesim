@@ -1,0 +1,198 @@
+# yaml-language-server: $schema=../schema/site.schema.json
+#
+# Electrical Substation 1: a built-in ZoneSim site. A 132/33 kV grid
+# substation with two incoming lines, two transformers and three feeders. The
+# regional control centre operates it over the utility WAN, the local HMI
+# serves the substation team, and the protection vendor supports the relays
+# remotely.
+#
+# Real substations usually speak IEC 61850 inside the station and DNP3 or
+# IEC 60870-5-104 to the control centre. ZoneSim models every controller with
+# Modbus TCP; the zones, conduits and lessons are the same.
+
+schema: zonesim-site/1
+id: substation-1
+name: Electrical Substation 1
+description: >-
+  A 132/33 kV substation supplying 50 MW: feeder F1 to an industrial park, F2
+  to homes, F3 to the hospital and the water pumping station. RTU rtu-1
+  operates the breakers, holds the bus voltage and sheds load. Relay prot-1
+  clears feeder faults. Power quality meter pqm-1 reports the load. The
+  regional control centre runs the substation over the WAN, the protection
+  vendor reaches the engineering workstation from the internet, and the
+  station network starts flat.
+
+process:
+  model: substation
+  tags:
+    substation: SS-1
+    line1: L1
+    line2: L2
+    tx1: T1
+    tx2: T2
+    f1: F1
+    f2: F2
+    f3: F3
+    f1name: industrial park
+    f2name: residential
+    f3name: hospital and water pumping
+  params:
+    txRating: 40            # MVA each; either one carries 80 % of the load
+    loadF1: 22              # MW
+    loadF2: 18              # MW
+    loadF3: 10              # MW
+    nominalVoltage: 33      # kV
+    voltageBand: 5          # %
+    shedFrequency: 48.8     # Hz, under-frequency load shedding stage 1
+    overloadShed: 105       # %
+    tempAlarm: 110          # °C
+    tempTrip: 140           # °C
+    pickup: 800             # A, feeder overcurrent
+    faultCurrent: 12000     # A, bolted fault on a 33 kV feeder
+    damageTime: 3           # s
+
+hosts:
+  - { name: relay-vendor, role: vendor, ip: 198.51.100.120, level: 5, kind: external, services: [], os: Windows 11, user: vendor, description: Protection and control vendor remote support }
+  - { name: ncc-scada, role: control-centre, ip: 172.30.20.10, level: 3, kind: ot, services: [https], os: Linux, user: dispatcher, description: Regional control centre SCADA across the utility WAN }
+  - { name: corp-pc, role: office, ip: 10.70.40.21, level: 4, kind: it, services: [rdp], os: Windows 11, user: sara, description: Substation office PC }
+  - { name: report-01, role: report-server, ip: 10.70.35.10, level: 3.5, kind: dmz, services: [https], os: Linux, user: svc-report, description: Outage and power quality reports (copy of historian data) }
+  - { name: jump-01, role: jump, ip: 10.70.35.20, level: 3.5, kind: dmz, services: [rdp, ssh], os: Windows Server 2022, user: vendor, description: Remote access jump host }
+  - { name: hist-01, role: historian, ip: 10.70.30.10, level: 3, kind: ot, services: [https, ssh], os: Linux, user: svc-hist, description: Historian and disturbance records }
+  - { name: hmi-01, role: hmi, ip: 10.70.20.10, level: 2, kind: ot, services: [http, rdp], os: Windows 10 LTSC, user: operator, description: Substation HMI }
+  - { name: ews-01, role: ews, ip: 10.70.20.30, level: 2, kind: ot, services: [rdp], os: Windows 10, user: engineer, description: Protection and control engineering workstation }
+  - { name: rtu-1, role: plc, ip: 10.70.10.10, level: 1, kind: ot, services: [modbus, http], os: "GL-RTU 560, firmware 12.4.2", description: Substation RTU and bay controller }
+  - { name: prot-1, role: sis, ip: 10.70.10.20, level: 1, kind: ot, services: [modbus], os: "GL-P 7, firmware 8.1.0", description: Feeder protection relay }
+  - { name: pqm-1, role: meter, ip: 10.70.10.30, level: 1, kind: ot, services: [modbus], os: "GL-PQ 3, firmware 2.6.1", description: Power quality meter }
+
+# As found: one flat station network. The control centre's WAN link lets any
+# WAN host reach any station host over Modbus, and the protection vendor's
+# remote desktop goes straight to the engineering workstation.
+zones:
+  - { name: internet, description: Everything outside the utility, hosts: [relay-vendor] }
+  - { name: wan, port: wan2, description: The utility WAN to the regional control centre, hosts: [ncc-scada] }
+  - name: site
+    description: "The whole station network as found: office, HMI and IEDs on one flat network"
+    hosts: [corp-pc, report-01, jump-01, hist-01, hmi-01, ews-01, rtu-1, prot-1, pqm-1]
+
+conduits:
+  - name: edge
+    zones: [internet, site]
+    rules:
+      - allow from relay-vendor to ews-01 rdp
+  - name: wan-link
+    zones: [wan, site]
+    rules:
+      - allow from wan to site modbus
+
+network:
+  firewall: { name: fw-01, vendor: fortinet, model: FortiGate Rugged 60F, firmware: v7.4.4, hostname: FGR60F-SS1, ip: 192.168.250.1 }
+  switches:
+    - name: sw-01
+      vendor: cisco
+      model: IE-3400
+      firmware: 17.9.4
+      hostname: SW-SS1-STATION
+      ip: 192.168.250.11
+      ports: { Gi1/1: corp-pc, Gi1/2: report-01, Gi1/3: jump-01, Gi1/4: hist-01, Gi1/5: hmi-01, Gi1/6: ews-01, Gi1/7: rtu-1, Gi1/8: prot-1, Gi1/9: pqm-1, Gi1/10: null }
+
+devices:
+  rtu-1:
+    title: substation RTU
+    vendor: Gridline Automation
+    product: GL-RTU 560
+    revision: 12.4.2
+    points:
+      coil:
+        - { addr: 0, tag: CB_L1, signal: cb.l1, description: Line L1 breaker (1 = close) }
+        - { addr: 1, tag: CB_L2, signal: cb.l2, description: Line L2 breaker }
+        - { addr: 2, tag: CB_T1, signal: cb.t1, description: Transformer T1 breaker }
+        - { addr: 3, tag: CB_T2, signal: cb.t2, description: Transformer T2 breaker }
+        - { addr: 4, tag: CB_F1, signal: cb.f1, description: Feeder F1 breaker (industrial park) }
+        - { addr: 5, tag: CB_F2, signal: cb.f2, description: Feeder F2 breaker (residential) }
+        - { addr: 6, tag: CB_F3, signal: cb.f3, description: Feeder F3 breaker (hospital and water pumping) }
+        - { addr: 7, tag: ES_F2, signal: es.f2, description: Feeder F2 earth switch (1 = earthed) }
+        - { addr: 8, tag: ILK_ENABLE, signal: interlock.enable, description: Earth switch interlock enabled }
+        - { addr: 9, tag: SHED_AUTO, signal: shed.auto, description: Automatic load shedding enabled }
+      di:
+        - { addr: 0, tag: BUS33_LIVE, signal: bus.live, description: 33 kV bus energised }
+        - { addr: 1, tag: TX_OVERLOAD, signal: alarm.overload, description: Transformer above 100 % }
+        - { addr: 2, tag: BUS_V_ALARM, signal: alarm.voltage, description: Bus voltage outside the band }
+        - { addr: 3, tag: TX_TEMP_ALARM, signal: alarm.temp, description: Winding temperature high }
+        - { addr: 4, tag: SHED_ACTIVE, signal: shed.active, description: Load shedding has opened a feeder }
+        - { addr: 5, tag: ILK_BLOCKED, signal: interlock.blocked, description: Interlock refused a command }
+      ir:
+        - { addr: 0, tag: V_BUS33, signal: voltage.bus, description: 33 kV bus voltage, units: "tenths of a kV, 330 = 33.0 kV" }
+        - { addr: 1, tag: P_SERVED, signal: load.served, description: Load supplied, units: MW }
+        - { addr: 2, tag: P_DEMAND, signal: load.demand, description: Load the feeders want, units: MW }
+        - { addr: 3, tag: TX_LOADING, signal: loading.tx, description: Transformer loading, units: "%" }
+        - { addr: 4, tag: TX_TEMP, signal: temp.tx, description: Winding temperature, units: °C }
+        - { addr: 5, tag: FREQ, signal: freq, description: Grid frequency, units: "hundredths of a Hz, 5000 = 50.00 Hz" }
+      hr:
+        - { addr: 0, tag: V_SP, signal: setpoint.voltage, description: Bus voltage setpoint, units: "tenths of a kV" }
+        - { addr: 1, tag: UFLS_SP, signal: setpoint.shed_freq, description: Under-frequency load shedding setting, units: "hundredths of a Hz, 4880 = 48.80 Hz" }
+  prot-1:
+    title: feeder protection relay
+    vendor: Gridline Automation
+    product: GL-P 7
+    revision: 8.1.0
+    points:
+      coil:
+        - { addr: 0, tag: PROT_BLOCK, signal: prot.block, description: "Block the protection (test mode, 1 = blocked)" }
+      di:
+        - { addr: 0, tag: PROT_TRIP, signal: prot.tripped, description: Protection tripped a feeder }
+        - { addr: 1, tag: PROT_BLOCKED, signal: prot.blocked, description: Protection blocked }
+        - { addr: 2, tag: FAULT, signal: fault.active, description: Fault current flowing }
+      ir:
+        - { addr: 0, tag: I_MAX, signal: prot.current, description: Highest feeder current, units: A }
+      hr:
+        - { addr: 0, tag: I_PICKUP, signal: prot.pickup, description: Overcurrent pickup, units: A }
+  pqm-1:
+    title: power quality meter
+    vendor: Gridline Automation
+    product: GL-PQ 3
+    revision: 2.6.1
+    points:
+      ir:
+        - { addr: 0, tag: P_TOTAL, signal: load.served, description: Active power, units: MW }
+        - { addr: 1, tag: Q_TOTAL, signal: power.reactive, description: Reactive power, units: MVAr }
+        - { addr: 2, tag: PF, signal: pf, description: Power factor, units: "hundredths, 95 = 0.95" }
+
+hmi:
+  host: hmi-01
+  device: rtu-1
+  timeout: 6
+
+polling:
+  - { from: hmi-01, to: rtu-1, service: modbus, fc: [1, 2, 3, 4], every: 2 }
+  - { from: hmi-01, to: prot-1, service: modbus, fc: [2, 3, 4], every: 5 }
+  - { from: hmi-01, to: pqm-1, service: modbus, fc: [4], every: 5 }
+  - { from: ncc-scada, to: rtu-1, service: modbus, fc: [1, 2, 3, 4], every: 4 }
+  - { from: hist-01, to: rtu-1, service: modbus, fc: [1, 2, 4], every: 5 }
+  - { from: hist-01, to: prot-1, service: modbus, fc: [2], every: 10 }
+  - { from: hist-01, to: pqm-1, service: modbus, fc: [4], every: 5 }
+  - { from: hist-01, to: report-01, service: https, every: 10 }
+  - { from: corp-pc, to: report-01, service: https, every: 30 }
+
+flows:
+  - { id: ncc-rtu, why: The regional control centre operates the substation., from: ncc-scada, to: rtu-1, service: modbus, fc: [1, 2, 3, 4, 5, 6] }
+  - { id: hmi-rtu, why: The substation team operates it locally from the HMI., from: hmi-01, to: rtu-1, service: modbus, fc: [1, 2, 3, 4, 5, 6] }
+  - { id: hmi-prot, why: The HMI shows the protection status., from: hmi-01, to: prot-1, service: modbus, fc: [2, 3, 4] }
+  - { id: hmi-meter, why: The HMI shows the power quality., from: hmi-01, to: pqm-1, service: modbus, fc: [4] }
+  - { id: historian-rtu, why: The historian records breaker states and loads., from: hist-01, to: rtu-1, service: modbus, fc: [1, 2, 3, 4] }
+  - { id: historian-prot, why: The historian records protection trips., from: hist-01, to: prot-1, service: modbus, fc: [2, 4] }
+  - { id: historian-meter, why: The historian records power quality., from: hist-01, to: pqm-1, service: modbus, fc: [4] }
+  - { id: ews-rtu, why: Engineers maintain the RTU., from: ews-01, to: rtu-1, service: modbus, fc: [1, 2, 3, 4, 5, 6, 15, 16, 43] }
+  - { id: ews-prot, why: "Engineers read the relay settings (they change them locally, at the relay).", from: ews-01, to: prot-1, service: modbus, fc: [2, 3, 4, 43] }
+  - { id: historian-replica, why: The historian copies data to the report server in the DMZ., from: hist-01, to: report-01, service: https }
+  - { id: office-reports, why: The substation team reads reports from the report server., from: corp-pc, to: report-01, service: https }
+  - id: vendor-support
+    why: The protection vendor supports the relays remotely, directly or through the jump host.
+    paths:
+      - [{ from: relay-vendor, to: jump-01, service: rdp }, { from: jump-01, to: ews-01, service: rdp }]
+      - [{ from: relay-vendor, to: ews-01, service: rdp }]
+
+ids:
+  writers:
+    rtu-1: [hmi-01, ncc-scada, ews-01]
+  safety: [prot-1]
+  identify: [ews-01]

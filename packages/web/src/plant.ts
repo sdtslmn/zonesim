@@ -3,7 +3,7 @@
 // Values come from the process model's readouts, so every plant fits; each
 // built-in process also gets a picture of its own.
 
-import { WaterTank, GasCompressor, DcCooling, MetroLine, type Sim } from "@zonesim/core";
+import { WaterTank, GasCompressor, DcCooling, MetroLine, DesalRo, Substation, FoodLine, type Sim } from "@zonesim/core";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -184,12 +184,106 @@ function metroMimic(sim: Sim, m: MetroLine): string {
   </svg>`;
 }
 
+
+function desalMimic(sim: Sim, d: DesalRo): string {
+  const t = d.tags;
+  const p = d.params;
+  const sis = sim.safetyName ?? "SIS";
+  const producing = d.producing;
+  const diverted = d.diverted;
+  const fill = (130 * d.level) / 100;
+  const pState = d.pressure > p.membraneMax ? "bad" : d.pressure > p.highPressure ? "warn" : "";
+  return `<svg class="mimic" viewBox="0 0 540 250" width="100%">
+    <text x="8" y="96" class="label">sea</text>
+    <path d="M8 104 H40" class="pipe${d.intakeRunning ? " flow" : ""}"/>
+    ${pumpIcon(54, 104, d.intakeRunning, t.intake ?? "intake")}
+    <path d="M68 104 H120" class="pipe${d.intakeRunning ? " flow" : ""}"/>
+    ${pumpIcon(134, 104, d.hppRunning, t.hpp ?? "HPP")}
+    <path d="M148 104 H180" class="pipe${d.hppRunning ? " flow" : ""}"/>
+    <g class="box ${d.membranesDamaged ? "bad" : d.hppRunning ? "on" : "off"}"><rect x="180" y="80" width="120" height="48" rx="10"/><text x="240" y="100" text-anchor="middle" class="label">${esc(t.train ?? "RO train")}</text><text x="240" y="116" text-anchor="middle" class="label ${pState}">${d.pressure.toFixed(1)} bar</text></g>
+    <path d="M300 96 H352" class="pipe${producing ? " flow" : ""}"/>
+    ${valve(366, 96, !diverted, diverted ? "DIVERT" : "forward")}
+    <path d="M376 96 H420" class="pipe${producing && !diverted ? " flow" : ""}"/>
+    <path d="M366 106 V180" class="pipe${producing && diverted ? " flow" : ""}"/><text x="352" y="196" class="label">drain</text>
+    <path d="M300 116 H316 V228 H8" class="pipe${d.hppRunning ? " flow" : ""}"/><text x="12" y="222" class="label">${esc(t.outfall ?? "brine")}</text>
+    <rect x="420" y="40" width="70" height="130" class="tank"/>
+    <rect x="421" y="${170 - fill}" width="68" height="${fill}" class="water"/>
+    <text x="455" y="110" text-anchor="middle" class="big">${d.level.toFixed(0)} %</text>
+    <text x="455" y="32" text-anchor="middle" class="label">${esc(t.tank ?? "tank")}</text>
+    <path d="M455 170 V190 H534" class="pipe flow"/><text x="470" y="206" class="label">${esc(t.city ?? "city")}</text>
+    ${shield(250, 140, d.bypass ? "bad" : d.tripped ? "warn" : "ok", sis, d.bypass ? "BYPASSED" : d.tripped ? "TRIPPED" : "armed")}
+    <text x="8" y="244" class="label">${Math.round(d.permeateFlow)} m³/h at ${d.recoveryActual.toFixed(1)} % recovery, permeate ${Math.round(d.trueCond)} µS/cm (analyser ${Math.round(d.measuredCond)})${d.offSpecForward ? ", OFF-SPEC TO THE CITY" : ""}${d.membranesDamaged ? ", MEMBRANES DAMAGED" : ""}</text>
+  </svg>`;
+}
+
+function substationMimic(sim: Sim, s: Substation): string {
+  const t = s.tags;
+  const prot = sim.safetyName ?? "PROT";
+  const hv = s.hvLive;
+  const lv = s.busLive;
+  const br = (x: number, y: number, closed: boolean) => `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" class="breaker${closed ? " closed" : ""}"/>`;
+  const feeder = (f: "f1" | "f2" | "f3", x: number) => {
+    const live = s.feederLive(f) && !(f === "f2" && s.earthF2);
+    const name = t[`${f}name`] ?? "";
+    return `<path d="M${x} 150 V164" class="feed${lv ? " live" : ""}"/>${br(x, 171, s.cb[f])}<path d="M${x} 178 V206" class="feed${live ? " live" : ""}"/>
+      ${f === "f2" && s.earthF2 ? `<path d="M${x} 196 H${x + 16} V204 M${x + 10} 207 H${x + 22}" class="feed"/>` : ""}
+      <text x="${x}" y="222" text-anchor="middle" class="label${live ? "" : " bad"}">${esc(t[f] ?? f)} ${live ? "on" : s.earthF2 && f === "f2" ? "earthed" : "OFF"}</text><text x="${x}" y="236" text-anchor="middle" class="label">${esc(name)}</text>`;
+  };
+  const tx = (x: number, inService: boolean) => `<g class="txsym ${inService ? "on" : "off"}"><circle cx="${x}" cy="104" r="9"/><circle cx="${x}" cy="116" r="9"/></g>`;
+  return `<svg class="mimic" viewBox="0 0 540 250" width="100%">
+    <text x="110" y="14" text-anchor="middle" class="label">grid ${esc(t.line1 ?? "L1")}</text><text x="330" y="14" text-anchor="middle" class="label">grid ${esc(t.line2 ?? "L2")}</text>
+    <path d="M110 20 V34" class="feed live"/>${br(110, 41, s.cb.l1)}<path d="M110 48 V62" class="feed${s.cb.l1 ? " live" : ""}"/>
+    <path d="M330 20 V34" class="feed live"/>${br(330, 41, s.cb.l2)}<path d="M330 48 V62" class="feed${s.cb.l2 ? " live" : ""}"/>
+    <path d="M70 62 H380" class="busbar${hv ? " live" : ""}"/><text x="386" y="66" class="label">132 kV</text>
+    <path d="M160 62 V74" class="feed${hv ? " live" : ""}"/>${br(160, 81, s.cb.t1)}${tx(160, hv && s.cb.t1 && !s.txDamaged)}<path d="M160 125 V150" class="feed${hv && s.cb.t1 ? " live" : ""}"/>
+    <path d="M280 62 V74" class="feed${hv ? " live" : ""}"/>${br(280, 81, s.cb.t2)}${tx(280, hv && s.cb.t2 && !s.txDamaged)}<path d="M280 125 V150" class="feed${hv && s.cb.t2 ? " live" : ""}"/>
+    <text x="174" y="114" class="label">${esc(t.tx1 ?? "T1")}</text><text x="294" y="114" class="label">${esc(t.tx2 ?? "T2")}</text>
+    <path d="M50 150 H490" class="busbar${lv ? " live" : ""}"/><text x="494" y="154" class="label">33 kV</text>
+    ${feeder("f1", 110)}${feeder("f2", 270)}${feeder("f3", 430)}
+    ${shield(490, 20, s.protBlock ? "bad" : s.protTripped ? "warn" : "ok", prot, s.protBlock ? "BLOCKED" : s.fault ? "FAULT" : "armed")}
+    <text x="8" y="100" class="label${s.temp > s.params.tempAlarm ? " bad" : ""}">${Math.round(s.loading)} %, ${Math.round(s.temp)} °C</text>
+    <text x="8" y="248" class="label">${lv ? `${s.voltage.toFixed(1)} kV, ` : "BUS DEAD, "}${Math.round(s.served)} of ${Math.round(s.demand)} MW supplied, ${s.frequency.toFixed(2)} Hz${s.txDamaged ? ", TRANSFORMERS DAMAGED" : ""}</text>
+  </svg>`;
+}
+
+function foodMimic(sim: Sim, f: FoodLine): string {
+  const t = f.tags;
+  const p = f.params;
+  const ccp = sim.safetyName ?? "CCP";
+  const div = f.diverting;
+  const fwd = f.forward;
+  const tState = !f.pumpRunning ? "" : f.temp < p.legalMin ? "bad" : f.temp < p.legalMin + 1 ? "warn" : "";
+  return `<svg class="mimic" viewBox="0 0 540 270" width="100%">
+    <rect x="8" y="70" width="56" height="70" class="tank"/>
+    <rect x="9" y="96" width="54" height="43" class="water"/>
+    <text x="36" y="62" text-anchor="middle" class="label">balance</text>
+    <text x="36" y="122" text-anchor="middle" class="label${f.brixOk ? "" : " bad"}">${f.brixNow.toFixed(1)} °Bx</text>
+    <path d="M64 104 H86" class="pipe${f.pumpRunning ? " flow" : ""}"/>
+    ${pumpIcon(100, 104, f.pumpRunning, t.pump ?? "pump")}
+    <path d="M114 104 H140" class="pipe${f.pumpRunning ? " flow" : ""}"/>
+    <g class="box ${f.pumpRunning && f.steamAuto && !f.highTripped ? "on" : "off"}"><rect x="140" y="80" width="90" height="48" rx="4"/><text x="185" y="100" text-anchor="middle" class="label">${esc(t.pasteuriser ?? "pasteuriser")}</text><text x="185" y="116" text-anchor="middle" class="label ${tState}">${f.temp.toFixed(1)} °C</text></g>
+    <path d="M230 104 H240 V90 H254 V118 H268 V90 H282 V104 H312" class="pipe${f.pumpRunning ? " flow" : ""}"/>
+    ${valve(326, 104, !div, f.bypass ? "BYPASS" : div ? "DIVERT" : "forward")}
+    <path d="M326 114 V226 H36 V140" class="pipe${f.pumpRunning && div ? " flow" : ""}"/>
+    <path d="M336 104 H384" class="pipe${fwd ? " flow" : ""}"/>
+    <g class="box ${f.fillerRunning ? "on" : "off"}"><circle cx="410" cy="104" r="26"/><text x="410" y="101" text-anchor="middle" class="label">${esc(t.filler ?? "filler")}</text><text x="410" y="116" text-anchor="middle" class="label${f.fillerRunning ? "" : " bad"}">${f.fillerRunning ? `${f.speed}/min` : "stopped"}</text></g>
+    <path d="M436 104 H470" class="pipe${f.fillerRunning ? " flow" : ""}"/>
+    <text x="474" y="100" class="label">${esc(t.inspection ?? "QC")}</text><text x="474" y="114" class="label">${f.rejectPct.toFixed(1)} % rej</text>
+    ${shield(250, 140, f.bypass ? "bad" : div ? "warn" : "ok", ccp, f.bypass ? "BYPASSED" : div ? "diverting" : "armed")}
+    <text x="8" y="248" class="label">${Math.floor(f.bottlesGood)} bottles filled${f.bottlesUnsafe >= 1 ? `, ${Math.floor(f.bottlesUnsafe)} UNSAFE` : ""}${f.bottlesOffSpec >= 1 ? `, ${Math.floor(f.bottlesOffSpec)} off spec` : ""}</text>
+    <text x="8" y="264" class="label${f.unsafeForward ? " bad" : ""}">${f.unsafeForward ? "UNDER-PASTEURISED JUICE GOING TO THE FILLER" : div ? "juice diverted back to the balance tank" : `legal minimum ${p.legalMin.toFixed(1)} °C`}</text>
+  </svg>`;
+}
+
 function picture(sim: Sim): string {
   const m = sim.plant;
   if (m instanceof WaterTank) return waterMimic(sim, m);
   if (m instanceof GasCompressor) return gasMimic(sim, m);
   if (m instanceof DcCooling) return dcMimic(sim, m);
   if (m instanceof MetroLine) return metroMimic(sim, m);
+  if (m instanceof DesalRo) return desalMimic(sim, m);
+  if (m instanceof Substation) return substationMimic(sim, m);
+  if (m instanceof FoodLine) return foodMimic(sim, m);
   return "";
 }
 

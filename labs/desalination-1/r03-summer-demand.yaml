@@ -1,0 +1,43 @@
+id: r03-summer-demand
+site: desalination-1
+title: Raise production for the summer peak
+level: beginner
+minutes: 8
+topic: Modbus basics
+intro: |
+  Demand rises every summer. Operations ask for a little more water: raise
+  the recovery from ${param.recovery} % to ${param.recovery+2} %. The feed
+  pressure goes up with it, but must stay under the ${param.highPressure} bar
+  alarm, and the permeate must stay under the ${param.condLimit} µS/cm limit.
+  Operators do this from the HMI, which writes a holding register with
+  function code 6.
+tasks:
+  - From ${hmi}, set the recovery setpoint (${plc} holding register ${plc:setpoint.recovery}) to ${param.recovery+2} %. The raw value is ${param.recovery*10+20}.
+  - Read the register back to confirm the controller took it.
+  - Run `wait 120`, then `plant`. Production is up, the pressure is higher, and the water is still in spec.
+checks:
+  - name: The recovery setpoint is ${param.recovery+2} % (hr ${plc:setpoint.recovery} = ${param.recovery*10+20})
+    register: { host: "${plc}", signal: setpoint.recovery, equals: "${param.recovery*10+20}" }
+  - name: Production went up
+    state: { path: plant.permeateFlow, gt: "${param.feedFlow*param.recovery/100}" }
+  - name: The feed pressure stays under the high alarm
+    state: { path: plant.feedPressure, lt: "${param.highPressure}" }
+  - name: The water stays in spec
+    state: { path: plant.trueCond, lt: "${param.condLimit}" }
+  - name: The IDS raised no alert, because ${hmi} is an expected writer
+    alert: { title: Unauthorized, exists: false }
+hints:
+  - "`modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10+20}` sends function code 6."
+  - "Run it on the HMI: `ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10+20}`, then `wait 120`."
+  - "Or work like an operator: open the HMI tab, click the RO train, type ${param.recovery+2} as the recovery and press Set. Then `wait 120`."
+solution:
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10+20}
+  - ssh ${hmi} modbus read ${plc} hr ${plc:setpoint.recovery}
+  - wait 120
+learned: |
+  Two percent of recovery is a routine change. Twenty would push the
+  pressure past the trip and the membranes towards damage, and the
+  controller would accept it just the same, because the request is well
+  formed. The IDS stayed quiet because ${hmi} normally writes to ${plc}.
+refs:
+  - Modbus Application Protocol Specification v1.1b3

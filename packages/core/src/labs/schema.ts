@@ -112,7 +112,7 @@ export function parseLab(text: string, source = "lab"): Lab {
 
 /** Labs in learning order: by level, then id. */
 /** Sites in the order their labs are listed. Sites not named here follow, alphabetically. */
-export const LAB_SITE_ORDER = ["water-treatment-1", "gas-compressor-1", "data-centre-1", "metro-line-1"];
+export const LAB_SITE_ORDER = ["water-treatment-1", "gas-compressor-1", "data-centre-1", "metro-line-1", "desalination-1", "substation-1", "food-beverage-1"];
 
 const siteRank = (id: string) => {
   const i = LAB_SITE_ORDER.indexOf(id);

@@ -47,7 +47,10 @@ lab. See [Use your own plant](customize.md).
 Water Treatment Plant 1 is the gentlest: one simple process and two controllers. The
 compressor station adds a control centre over a WAN and a commercial meter;
 the data centre adds life safety, power monitoring and customers on the
-internet. The ideas carry over, so pick the one closest to your work.
+internet. The metro adds a passive backup control centre, the substation
+protection relays and a control centre across the utility WAN, and the
+juice line an MES and food safety. The ideas carry over, so pick the one
+closest to your work.
 
 ## Is there a command line version?
 

@@ -108,9 +108,12 @@ station adds `historian-meter`, `ews-meter`, `occ-plc`, `occ-meter` and
 and others (see its site file).
 
 Lab ids start with a short code learners can type: `b01` to `s02` for
-Water Treatment Plant 1, `g01` to `g11` for the compressor station, `d01` to `d11` for the
-data centre. State checks read `plant.NAME` from the process snapshot, for
-example `plant.overflowing`, `plant.venting` or `plant.coldAisle`.
+Water Treatment Plant 1, `g01` to `g11` for the compressor station, `d01` to
+`d11` for the data centre, `m01` to `m12` for the metro, `r01` to `r12` for
+the desalination plant, `e01` to `e12` for the substation and `f01` to `f12`
+for the juice line. State checks read `plant.NAME` from the process
+snapshot, for example `plant.overflowing`, `plant.venting`,
+`plant.coldAisle`, `plant.feedersLive` or `plant.unsafeForward`.
 
 Design check ids: `segmented`, `office-to-control`, `internet-dmz-only`,
 `sis-own-zone`, `sis-read-only`, `historian-read-only`, `remote-access`,

@@ -45,8 +45,8 @@ then reads "set the pump stop level (tank-plc holding register 1) to 70 %".
 ## How a site file works
 
 - `extends` names a built-in site to start from: `water-treatment-1`,
-  `gas-compressor-1`, `data-centre-1` or `metro-line-1` (each
-  plant as found), or
+  `gas-compressor-1`, `data-centre-1`, `metro-line-1`, `desalination-1`,
+  `substation-1` or `food-beverage-1` (each plant as found), or
   `water-treatment-1-segmented` (Water Treatment Plant 1 with a finished zone and conduit design).
   A site file without `extends` must describe everything.
 - `rename` renames hosts or zones. Every reference is updated for you:
@@ -65,7 +65,7 @@ then reads "set the pump stop level (tank-plc holding register 1) to 70 %".
 | `hosts` | name, role, IP address, Purdue level (5, 4, 3.5, 3, 2, 1, 0), kind (`external`, `it`, `dmz`, `ot`), services, OS, login user, description |
 | `zones` | the zones as found, with the hosts in each. Most plants start with one flat zone. A zone can name its `vlan`, or a firewall `port` such as `wan1` for an outside link; ZoneSim picks one when you leave it out |
 | `conduits` | conduits as found, with rules such as `allow from vendor-laptop to ews-01 rdp` |
-| `process` | the process model (`water-tank`, `gas-compressor`, `dc-cooling` or `metro-line-1`), tag names, and parameters such as levels, pressures, temperatures and alarm limits |
+| `process` | the process model (`water-tank`, `gas-compressor`, `dc-cooling`, `metro-line`, `desal-ro`, `substation` or `food-line`), tag names, and parameters such as levels, pressures, temperatures and alarm limits |
 | `devices` | Modbus controllers: vendor, product, firmware, and the point map |
 | `network` | the firewall and the switches: brand, model, management address, and which host is on which switch port. Hosts you leave off every switch go on the first one |
 | `hmi` | which host is the HMI, which controller it shows, and when it reports a communication failure |
@@ -187,7 +187,7 @@ JSON Schema lists every signal. The signals of each model:
 | `pue` | ir | hundredths, 135 = 1.35 |
 | `setpoint.chw`, `setpoint.supply_air` | hr | tenths of a °C |
 
-### Metro line (`metro-line-1`)
+### Metro line (`metro-line`)
 
 | Signal | Table | Meaning |
 | --- | --- | --- |
@@ -203,6 +203,63 @@ JSON Schema lists every signal. The signals of each model:
 | `temp.tunnel` | ir | tenths of a °C |
 | `setpoint.overcurrent`, `sis.trip_current` | hr | feeder trip and backup trip, A |
 | `setpoint.fan_start` | hr | tunnel temperature at which the first fan starts, tenths of a °C |
+
+### Seawater desalination (`desal-ro`)
+
+| Signal | Table | Meaning |
+| --- | --- | --- |
+| `intake.run`, `hpp.run` | coil | intake pump and high-pressure pump run commands (a trip drops `hpp.run`) |
+| `quality.auto` | coil | divert off-spec permeate automatically (0 forces it forward) |
+| `sis.bypass` | coil | high-pressure trip bypass |
+| `intake.running`, `hpp.running`, `quality.diverted` | di | pump and product valve states |
+| `alarm.high_pressure`, `alarm.off_spec`, `alarm.low_level`, `alarm.suction` | di | process alarms |
+| `sis.tripped`, `sis.bypassed` | di | high-pressure trip state |
+| `pressure.feed`, `sis.pressure` | ir | membrane feed pressure, tenths of a bar |
+| `flow.permeate` | ir | fresh water flow, m³/h |
+| `recovery.actual`, `level.product` | ir | recovery and product tank level, tenths of a % |
+| `cond.permeate` | ir | permeate conductivity from the analyser, µS/cm |
+| `setpoint.recovery` | hr | recovery setpoint, tenths of a % |
+| `setpoint.cond_limit` | hr | conductivity limit for the product valve, µS/cm |
+| `sis.trip_pressure` | hr | high-pressure trip setting, tenths of a bar |
+| `cal.span` | hr | analyser calibration span, % (100 as calibrated) |
+
+### Electrical substation (`substation`)
+
+| Signal | Table | Meaning |
+| --- | --- | --- |
+| `cb.l1`, `cb.l2`, `cb.t1`, `cb.t2`, `cb.f1`, `cb.f2`, `cb.f3` | coil | breakers for the two lines, the two transformers and the three feeders (1 closes) |
+| `es.f2`, `interlock.enable` | coil | feeder F2 earth switch, and the interlock between it and the breaker |
+| `shed.auto` | coil | automatic load shedding |
+| `prot.block` | coil | block the protection relay (test mode) |
+| `bus.live`, `shed.active`, `interlock.blocked` | di | bus energised, load shedding opened a feeder, interlock refused a command |
+| `alarm.overload`, `alarm.voltage`, `alarm.temp` | di | transformer overload, bus voltage outside the band, winding temperature high |
+| `prot.tripped`, `prot.blocked`, `fault.active` | di | protection states |
+| `voltage.bus` | ir | 33 kV bus voltage, tenths of a kV |
+| `load.served`, `load.demand` | ir | load supplied and load wanted, MW |
+| `loading.tx`, `temp.tx` | ir | transformer loading, %, and winding temperature, °C |
+| `freq` | ir | grid frequency, hundredths of a Hz |
+| `prot.current` | ir | highest feeder current, A |
+| `power.reactive`, `pf` | ir | reactive power, MVAr, and power factor in hundredths |
+| `setpoint.voltage` | hr | bus voltage setpoint, tenths of a kV |
+| `setpoint.shed_freq` | hr | under-frequency load shedding setting, hundredths of a Hz |
+| `prot.pickup` | hr | overcurrent pickup, A |
+
+### Food and beverage line (`food-line`)
+
+| Signal | Table | Meaning |
+| --- | --- | --- |
+| `pump.run`, `steam.auto`, `filler.run` | coil | product pump, pasteuriser temperature control, filler |
+| `ccp.bypass` | coil | CCP controller manual forward (for cleaning) |
+| `pump.running`, `filler.running` | di | machine states |
+| `alarm.temp_low`, `alarm.brix`, `alarm.starved` | di | below the legal minimum, brix out of spec, filler starved |
+| `ccp.diverting`, `ccp.bypassed`, `ccp.high_trip` | di | CCP controller states |
+| `temp.outlet`, `ccp.temp` | ir | pasteuriser outlet and holding tube temperatures, tenths of a °C |
+| `brix` | ir | measured brix, tenths of a °Bx |
+| `flow` | ir | product flow, L/h |
+| `speed.actual`, `qc.good`, `qc.rejects` | ir | filler speed, good and rejected bottles per minute |
+| `qc.reject_pct` | ir | reject rate, tenths of a % |
+| `setpoint.temp`, `setpoint.brix`, `setpoint.speed` | hr | pasteurisation setpoint, brix recipe, filler speed |
+| `ccp.min_temp`, `ccp.max_temp` | hr | CCP divert temperature and high temperature trip, tenths of a °C |
 
 ## Which labs run on my site
 

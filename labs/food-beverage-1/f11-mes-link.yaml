@@ -1,0 +1,77 @@
+id: f11-mes-link
+site: food-beverage-1
+title: Lock down the MES link
+level: advanced
+minutes: 12
+topic: Conduits
+intro: |
+  The line's conduits are in good shape, except the two from the MES. They
+  were built zone to zone: anything in operations may send any Modbus
+  request to the control zone and to the CCP controller. Today only ${mes}
+  sits there. Next quarter the IT team adds a second MES server and a
+  scheduling tool.
+
+  Narrow both conduits to the flows the MES really has.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 2
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${mes}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from operations to control modbus
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from operations to safety modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from ${hmi} to ${sis} modbus fc read
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${mes} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+tasks:
+  - "See the problem: `test ${mes} ${plc} modbus fc 5` and `test ${mes} ${sis} modbus fc 5`. Both get through."
+  - Run `ids links ${mes}` to see what the MES really uses.
+  - Replace the rule on ops-control with two host rules, ${mes} to ${plc} with function codes 3, 4, 6 and 16, and ${mes} to ${meter} with 4.
+  - Replace the rule on ops-safety with ${mes} to ${sis}, function codes 2 and 4.
+  - Run `report` and check that "No host can write to the safety system" passes.
+checks:
+  - name: The MES still downloads recipes
+    required: mes-plc
+  - name: The MES still records the pasteurisation temperatures
+    required: mes-ccp
+  - name: The MES still counts bottles
+    required: mes-qc
+  - name: The MES cannot stop the pump
+    flow: { from: "${mes}", to: "${plc}", service: modbus, fc: 5, expect: blocked }
+  - name: The MES cannot bypass the CCP controller
+    flow: { from: "${mes}", to: "${sis}", service: modbus, fc: 5, expect: blocked }
+  - name: The MES cannot reach the HMI
+    flow: { from: "${mes}", to: "${hmi}", service: http, expect: blocked }
+  - name: The MES rule names the MES and the line controller
+    command: fw list ops-control
+    outputMatches: '${mes} → ${plc}\s+modbus'
+  - name: No host can write to the safety system
+    risk: sis-read-only
+hints:
+  - "`fw delete ops-control 1`, then `fw allow ops-control from ${mes} to ${plc} modbus fc 3,4,6,16` and `fw allow ops-control from ${mes} to ${meter} modbus fc 4`."
+  - "`fw delete ops-safety 1`, then `fw allow ops-safety from ${mes} to ${sis} modbus fc 2,4`."
+solution:
+  - fw delete ops-control 1
+  - fw allow ops-control from ${mes} to ${plc} modbus fc 3,4,6,16
+  - fw allow ops-control from ${mes} to ${meter} modbus fc 4
+  - fw delete ops-safety 1
+  - fw allow ops-safety from ${mes} to ${sis} modbus fc 2,4
+learned: |
+  Zone to zone rules grow with the zone: every new server in operations
+  would have inherited full control of the line. Rules that name hosts,
+  destinations and function codes keep the MES link to what it really does
+  and keep the CCP controller out of reach.
+refs:
+  - IEC 62443-3-3 SR 5.1 (network segmentation)
+  - ISA-95 (enterprise and control system integration)

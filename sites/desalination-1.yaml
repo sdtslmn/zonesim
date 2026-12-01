@@ -1,0 +1,182 @@
+# yaml-language-server: $schema=../schema/site.schema.json
+#
+# Desalination Plant 1: a built-in ZoneSim site. One seawater reverse osmosis
+# train: intake pump, high-pressure pump, membranes, a water quality analyser,
+# the product water tank that feeds the city, and a high-pressure safety trip.
+# The water authority reads production reports from the DMZ, and the RO plant
+# builder supports the plant remotely.
+
+schema: zonesim-site/1
+id: desalination-1
+name: Desalination Plant 1
+description: >-
+  A seawater reverse osmosis train making 450 m³/h of drinking water. The RO
+  train controller ro-plc runs the intake and high-pressure pumps and holds
+  the recovery. Analyser qa-1 measures the permeate conductivity, and the
+  controller diverts off-spec water to drain. Safety system sis-1 trips the
+  high-pressure pump before the membranes burst. The HMI and historian watch
+  it all, the water authority reads reports, the RO plant builder reaches the
+  HMI from the internet, and it all starts on one flat network.
+
+process:
+  model: desal-ro
+  tags:
+    intake: SWP-1
+    hpp: HPP-1
+    train: RO train 1
+    tank: T-301
+    analyser: QA-1
+    outfall: brine outfall
+    city: city network
+  params:
+    feedFlow: 1000          # m³/h of seawater
+    recovery: 45            # %, so 450 m³/h of fresh water
+    nominalPressure: 60     # bar at 45 % recovery
+    pressurePerPercent: 1.4 # bar per % of recovery
+    pressureTau: 60         # s
+    highPressure: 70        # bar, alarm
+    tripPressure: 78        # bar, safety trip
+    membraneMax: 83         # bar, membranes damaged above this
+    permeateCond: 350       # µS/cm at 45 % recovery
+    condPerPercent: 8       # % more salt per % of recovery
+    condLimit: 500          # µS/cm, drinking water limit used by this plant
+    demand: 400             # m³/h drawn by the city
+    tankMinutes: 60         # product tank holds an hour of demand
+    tankStart: 60           # %
+    lowLevel: 20            # %
+
+hosts:
+  - { name: ro-vendor, role: vendor, ip: 198.51.100.90, level: 5, kind: external, services: [], os: Windows 11, user: vendor, description: RO plant builder remote support }
+  - { name: water-authority, role: customer, ip: 203.0.113.95, level: 5, kind: external, services: [], os: Windows 11, user: authority, description: Water authority control room reading production reports }
+  - { name: corp-pc, role: office, ip: 10.60.40.21, level: 4, kind: it, services: [rdp], os: Windows 11, user: omar, description: Plant office PC }
+  - { name: report-01, role: report-server, ip: 10.60.35.10, level: 3.5, kind: dmz, services: [https], os: Linux, user: svc-report, description: Production reports (copy of historian data) }
+  - { name: jump-01, role: jump, ip: 10.60.35.20, level: 3.5, kind: dmz, services: [rdp, ssh], os: Windows Server 2022, user: vendor, description: Remote access jump host }
+  - { name: hist-01, role: historian, ip: 10.60.30.10, level: 3, kind: ot, services: [https, ssh], os: Linux, user: svc-hist, description: Process historian }
+  - { name: hmi-01, role: hmi, ip: 10.60.20.10, level: 2, kind: ot, services: [http, rdp], os: Windows 10 LTSC, user: operator, description: Control room HMI }
+  - { name: ews-01, role: ews, ip: 10.60.20.30, level: 2, kind: ot, services: [rdp], os: Windows 10, user: engineer, description: Engineering workstation }
+  - { name: ro-plc, role: plc, ip: 10.60.10.10, level: 1, kind: ot, services: [modbus, http], os: "SF-RO 300, firmware 5.2.1", description: RO train controller }
+  - { name: sis-1, role: sis, ip: 10.60.10.20, level: 1, kind: ot, services: [modbus], os: "SF-SIS 2, firmware 3.0.4", description: High-pressure pump safety trip }
+  - { name: qa-1, role: meter, ip: 10.60.10.30, level: 1, kind: ot, services: [modbus], os: "AS CA-4, firmware 2.3.0", description: Permeate water quality analyser }
+
+# As found: one flat network, and the plant builder's remote desktop
+# forwarded straight to the HMI.
+zones:
+  - { name: internet, description: Everything outside the plant, hosts: [ro-vendor, water-authority] }
+  - name: site
+    description: "The whole plant network as found: office, HMI and controllers on one flat network"
+    hosts: [corp-pc, report-01, jump-01, hist-01, hmi-01, ews-01, ro-plc, sis-1, qa-1]
+
+conduits:
+  - name: edge
+    zones: [internet, site]
+    rules:
+      - allow from ro-vendor to hmi-01 rdp
+      - allow from water-authority to report-01 https
+
+# The plant firewall and one Hirschmann switch in the control room.
+network:
+  firewall: { name: fw-01, vendor: fortinet, model: FortiGate Rugged 60F, firmware: v7.4.4, hostname: FGR60F-DP1, ip: 192.168.250.1 }
+  switches:
+    - name: sw-01
+      vendor: hirschmann
+      model: RSP35
+      firmware: 09.4.03
+      hostname: SW-DP1-01
+      ip: 192.168.250.11
+      ports: { "1/1": corp-pc, "1/2": report-01, "1/3": jump-01, "1/4": hist-01, "1/5": hmi-01, "1/6": ews-01, "1/7": ro-plc, "1/8": sis-1, "1/9": qa-1, "1/10": null }
+
+devices:
+  ro-plc:
+    title: RO train controller
+    vendor: Seaflow Controls
+    product: SF-RO 300
+    revision: 5.2.1
+    points:
+      coil:
+        - { addr: 0, tag: SWP1_RUN, signal: intake.run, description: Seawater intake pump run command }
+        - { addr: 1, tag: HPP1_RUN, signal: hpp.run, description: "High-pressure pump run command (dropped by a trip)" }
+        - { addr: 2, tag: QUAL_AUTO, signal: quality.auto, description: "1 = divert off-spec permeate automatically, 0 = forced forward" }
+      di:
+        - { addr: 0, tag: SWP1_RUNNING, signal: intake.running, description: Intake pump running }
+        - { addr: 1, tag: HPP1_RUNNING, signal: hpp.running, description: High-pressure pump running }
+        - { addr: 2, tag: PAH_FEED, signal: alarm.high_pressure, description: Feed pressure high }
+        - { addr: 3, tag: QAH_COND, signal: alarm.off_spec, description: Permeate conductivity above the limit }
+        - { addr: 4, tag: DIVERTED, signal: quality.diverted, description: Permeate diverted to drain }
+        - { addr: 5, tag: LAL_T301, signal: alarm.low_level, description: Product tank level low }
+        - { addr: 6, tag: PSL_SUCTION, signal: alarm.suction, description: High-pressure pump tripped on low suction }
+      ir:
+        - { addr: 0, tag: PT_FEED, signal: pressure.feed, description: Membrane feed pressure, units: "tenths of a bar, 600 = 60.0 bar" }
+        - { addr: 1, tag: FT_PERM, signal: flow.permeate, description: Permeate flow, units: m³/h }
+        - { addr: 2, tag: REC_PV, signal: recovery.actual, description: Actual recovery, units: "tenths of a %" }
+        - { addr: 3, tag: LT_T301, signal: level.product, description: Product tank level, units: "tenths of a %" }
+      hr:
+        - { addr: 0, tag: REC_SP, signal: setpoint.recovery, description: Recovery setpoint, units: "tenths of a %, 450 = 45.0 %" }
+        - { addr: 1, tag: COND_LIM, signal: setpoint.cond_limit, description: Product water conductivity limit, units: µS/cm }
+  sis-1:
+    title: high-pressure pump safety trip
+    vendor: Seaflow Controls
+    product: SF-SIS 2
+    revision: 3.0.4
+    points:
+      coil:
+        - { addr: 0, tag: PSHH_BYPASS, signal: sis.bypass, description: "Bypass the high-pressure trip (1 = bypassed)" }
+      di:
+        - { addr: 0, tag: PSHH_TRIP, signal: sis.tripped, description: High-pressure trip active }
+        - { addr: 1, tag: PSHH_BYPASSED, signal: sis.bypassed, description: High-pressure trip bypassed }
+      ir:
+        - { addr: 0, tag: PT_SIS, signal: sis.pressure, description: Feed pressure at the safety transmitter, units: tenths of a bar }
+      hr:
+        - { addr: 0, tag: PSHH_SP, signal: sis.trip_pressure, description: High-pressure trip setting, units: "tenths of a bar, 780 = 78.0 bar" }
+  qa-1:
+    title: water quality analyser
+    vendor: Aquasense
+    product: AS CA-4
+    revision: 2.3.0
+    points:
+      ir:
+        - { addr: 0, tag: COND, signal: cond.permeate, description: Permeate conductivity, units: µS/cm }
+      hr:
+        - { addr: 0, tag: CAL_SPAN, signal: cal.span, description: Calibration span, units: "%, 100 = as calibrated" }
+
+hmi:
+  host: hmi-01
+  device: ro-plc
+  timeout: 6
+
+polling:
+  - { from: hmi-01, to: ro-plc, service: modbus, fc: [3, 4], every: 2 }
+  - { from: hmi-01, to: sis-1, service: modbus, fc: [2, 3, 4], every: 5 }
+  - { from: hmi-01, to: qa-1, service: modbus, fc: [4], every: 5 }
+  - { from: ro-plc, to: qa-1, service: modbus, fc: [4], every: 2 }
+  - { from: hist-01, to: ro-plc, service: modbus, fc: [4], every: 5 }
+  - { from: hist-01, to: qa-1, service: modbus, fc: [4], every: 5 }
+  - { from: hist-01, to: sis-1, service: modbus, fc: [2], every: 10 }
+  - { from: hist-01, to: report-01, service: https, every: 10 }
+  - { from: water-authority, to: report-01, service: https, every: 30 }
+  - { from: corp-pc, to: report-01, service: https, every: 30 }
+
+flows:
+  - { id: hmi-plc, why: Operators run the RO train from the HMI., from: hmi-01, to: ro-plc, service: modbus, fc: [1, 2, 3, 4, 5, 6] }
+  - { id: hmi-sis, why: The HMI shows the high-pressure trip., from: hmi-01, to: sis-1, service: modbus, fc: [2, 3, 4] }
+  - { id: hmi-analyser, why: The HMI shows the water quality., from: hmi-01, to: qa-1, service: modbus, fc: [4] }
+  - { id: plc-analyser, why: The controller reads the analyser to divert off-spec water., from: ro-plc, to: qa-1, service: modbus, fc: [4] }
+  - { id: historian-plc, why: "The historian records pressures, flows and levels.", from: hist-01, to: ro-plc, service: modbus, fc: [3, 4] }
+  - { id: historian-analyser, why: The historian records water quality for the authority., from: hist-01, to: qa-1, service: modbus, fc: [4] }
+  - { id: historian-sis, why: The historian records trips., from: hist-01, to: sis-1, service: modbus, fc: [2, 4] }
+  - { id: ews-plc, why: Engineers maintain the RO train controller., from: ews-01, to: ro-plc, service: modbus, fc: [1, 2, 3, 4, 5, 6, 15, 16, 43] }
+  - { id: ews-analyser, why: Engineers calibrate the analyser., from: ews-01, to: qa-1, service: modbus, fc: [3, 4, 6, 16, 43] }
+  - { id: historian-replica, why: The historian copies data to the report server in the DMZ., from: hist-01, to: report-01, service: https }
+  - { id: authority-reports, why: The water authority reads production and quality reports., from: water-authority, to: report-01, service: https }
+  - { id: office-reports, why: Plant staff read reports from the report server., from: corp-pc, to: report-01, service: https }
+  - id: vendor-support
+    why: The RO plant builder supports the plant remotely, directly or through the jump host.
+    paths:
+      - [{ from: ro-vendor, to: jump-01, service: rdp }, { from: jump-01, to: hmi-01, service: rdp }]
+      - [{ from: ro-vendor, to: hmi-01, service: rdp }]
+
+ids:
+  writers:
+    ro-plc: [hmi-01, ews-01]
+    qa-1: [ews-01]
+  safety: [sis-1]
+  identify: [ews-01]

@@ -723,7 +723,517 @@ function metro(sim: Sim): ScreenDef {
   return { objects, alarms, svg };
 }
 
-const SCREENS: Record<string, (sim: Sim) => ScreenDef> = { "water-tank": water, "gas-compressor": gas, "dc-cooling": dc, "metro-line": metro };
+
+// ---------------------------------------------------------------- desalination (RO)
+
+function desal(sim: Sim): ScreenDef {
+  const t = sim.plant.tags;
+  const p = sim.plant.params;
+  const sis = sim.safetyName ?? "SIS";
+  const recMax = Math.min(p.recovery + 5, p.recovery + (p.highPressure - p.nominalPressure) / p.pressurePerPercent - 0.5);
+  const objects: HmiObject[] = [
+    {
+      id: "intake",
+      tag: t.intake ?? "SWP-1",
+      title: "Seawater intake pump",
+      rows: [
+        { label: "State", sig: "intake.running", on: "Running", off: "Stopped" },
+        { label: "Command", sig: "intake.run", on: "Run", off: "Stop" },
+      ],
+      controls: [{ kind: "pair", sig: "intake.run", label: "Intake pump", one: "Start", zero: "Stop", confirm: { value: 0, text: "Stop the intake? The high-pressure pump trips on low suction within seconds and production stops." } }],
+    },
+    {
+      id: "hpp",
+      tag: t.hpp ?? "HPP-1",
+      title: "High-pressure pump",
+      rows: [
+        { label: "State", sig: "hpp.running", on: "Running", off: "Stopped" },
+        { label: "Feed pressure", sig: "pressure.feed", scale: 10, digits: 1, unit: "bar" },
+        { label: "High pressure", sig: "alarm.high_pressure", on: "ALARM", off: "Normal", bad: true },
+        { label: "Low suction trip", sig: "alarm.suction", on: "TRIPPED", off: "No", bad: true },
+      ],
+      controls: [{ kind: "pair", sig: "hpp.run", label: "High-pressure pump", one: "Start", zero: "Stop", confirm: { value: 0, text: "Stop the high-pressure pump? Production stops and the product tank starts to drain." } }],
+      note: () => `The controller drops the run command when the pump trips, on low suction or on the ${sis} high-pressure trip. Start the intake first.`,
+    },
+    {
+      id: "ro",
+      tag: t.train ?? "RO train 1",
+      title: "Membranes and recovery",
+      rows: [
+        { label: "Recovery", sig: "recovery.actual", scale: 10, digits: 1, unit: "%" },
+        { label: "Recovery setpoint", sig: "setpoint.recovery", scale: 10, digits: 1, unit: "%" },
+        { label: "Fresh water", sig: "flow.permeate", scale: 1, digits: 0, unit: "m³/h" },
+        { label: "Feed pressure", sig: "pressure.feed", scale: 10, digits: 1, unit: "bar" },
+      ],
+      controls: [{ kind: "setpoint", sig: "setpoint.recovery", label: "Recovery", scale: 10, digits: 1, unit: "%", min: p.recovery - 10, max: Math.round(recMax * 10) / 10 }],
+      note: () => `More recovery makes more fresh water, but needs more pressure and makes saltier permeate. The HMI keeps the setpoint low enough that the pressure stays under the ${p.highPressure} bar alarm.`,
+    },
+    {
+      id: "quality",
+      tag: t.analyser ?? "QA-1",
+      title: "Product water quality",
+      rows: [
+        { label: "Conductivity", sig: "cond.permeate", scale: 1, digits: 0, unit: "µS/cm" },
+        { label: "Limit", sig: "setpoint.cond_limit", scale: 1, digits: 0, unit: "µS/cm" },
+        { label: "Product valve", sig: "quality.diverted", on: "DIVERTED to drain", off: "To the tank" },
+        { label: "Divert", sig: "quality.auto", on: "Auto on conductivity", off: "FORCED forward" },
+      ],
+      controls: [
+        { kind: "pair", sig: "quality.auto", label: "Divert", one: "Auto", zero: "Forward", confirm: { value: 0, text: "Force the product valve forward? Off-spec water would go to the city." } },
+        { kind: "setpoint", sig: "setpoint.cond_limit", label: "Conductivity limit", scale: 1, digits: 0, unit: "µS/cm", min: 200, max: p.condLimit },
+      ],
+      note: () => `The analyser is calibrated from the engineering workstation, not from the HMI. The limit cannot go above the drinking water limit of ${p.condLimit} µS/cm.`,
+    },
+    {
+      id: "tank",
+      tag: t.tank ?? "T-301",
+      title: "Product water tank",
+      rows: [
+        { label: "Level", sig: "level.product", scale: 10, digits: 1, unit: "%" },
+        { label: "Low alarm", sig: "alarm.low_level", on: "ALARM", off: "Normal", bad: true },
+      ],
+      controls: [],
+      note: () => `The ${t.city ?? "city"} draws about ${p.demand} m³/h. A full tank holds ${p.tankMinutes} minutes of supply.`,
+    },
+    {
+      id: "sis",
+      tag: sis,
+      title: "High-pressure safety trip",
+      rows: [
+        { label: "Trip", sig: "sis.tripped", on: "TRIPPED", off: "Armed", bad: true },
+        { label: "Bypass", sig: "sis.bypassed", on: "BYPASSED", off: "Not bypassed", bad: true },
+        { label: "Independent pressure", sig: "sis.pressure", scale: 10, digits: 1, unit: "bar" },
+        { label: "Trip setting", sig: "sis.trip_pressure", scale: 10, digits: 1, unit: "bar" },
+      ],
+      controls: [],
+      note: () => `The safety system stops the high-pressure pump before the membranes are damaged (${p.membraneMax} bar). The HMI shows it but cannot change it.`,
+    },
+  ];
+  const alarms: HmiAlarm[] = [
+    { id: "sis-bypass", prio: 1, text: `${sis} high-pressure trip bypassed`, obj: "sis", active: (c) => on(c, "sis.bypassed") },
+    { id: "forced", prio: 1, text: "Conductivity high with the product forced forward", obj: "quality", active: (c) => !on(c, "quality.auto") && c.v("cond.permeate") > c.v("setpoint.cond_limit") },
+    { id: "sis-trip", prio: 1, text: `${sis} trip: ${t.hpp ?? "HPP"} stopped on high pressure`, obj: "sis", active: (c) => on(c, "sis.tripped") },
+    { id: "high-p", prio: 2, text: "Feed pressure high", obj: "hpp", active: (c) => on(c, "alarm.high_pressure") },
+    { id: "diverted", prio: 2, text: "Permeate diverted to drain: off-spec", obj: "quality", active: (c) => on(c, "quality.diverted") },
+    { id: "suction", prio: 2, text: `${t.hpp ?? "HPP"} tripped on low suction`, obj: "hpp", active: (c) => on(c, "alarm.suction") },
+    { id: "low", prio: 2, text: `${t.tank ?? "Tank"} level low`, obj: "tank", active: (c) => on(c, "alarm.low_level") },
+    { id: "hpp-off", prio: 2, text: `${t.hpp ?? "HPP"} stopped: no production`, obj: "hpp", active: (c) => c.has("hpp.running") && !on(c, "hpp.running") && !on(c, "alarm.suction") && !on(c, "sis.tripped") },
+    { id: "intake-off", prio: 2, text: `${t.intake ?? "Intake"} stopped`, obj: "intake", active: (c) => c.has("intake.running") && !on(c, "intake.running") },
+    { id: "manual", prio: 3, text: "Product valve forced forward", obj: "quality", active: (c) => c.has("quality.auto") && !on(c, "quality.auto") },
+  ];
+  const svg = (c: Ctx) => {
+    const intake = on(c, "intake.running");
+    const hpp = on(c, "hpp.running");
+    const producing = c.v("flow.permeate") > 0;
+    const diverted = on(c, "quality.diverted");
+    const lvl = Math.min(100, Math.max(0, c.v("level.product") / 10)) || 0;
+    const tx = 600;
+    const ty = 60;
+    const tw = 90;
+    const th = 180;
+    const fill = (th * lvl) / 100;
+    const sisBad = on(c, "sis.bypassed") || on(c, "sis.tripped");
+    return `<svg class="hmi-svg" viewBox="0 0 720 330" width="100%">
+      ${label(16, 141, "SEA", "h-small")}
+      <path d="M16 150 H75" class="h-pipe${intake ? " flow" : ""}"/>
+      ${obj(c, "intake", `${pump(90, 150, intake, !c.fresh("intake.running"))}${label(90, 186, t.intake ?? "SWP-1", "h-tagname", "middle")}${state(90, 200, intake ? "RUN" : "STOP", !intake)}${alarmMark(c, "intake", 116, 128)}`, { x: 66, y: 120, w: 54, h: 88 })}
+      <path d="M105 150 H140" class="h-pipe${intake ? " flow" : ""}"/>
+      <rect x="140" y="132" width="44" height="36" rx="3" class="h-vessel"/>${label(162, 154, "FILTER", "h-small", "middle")}
+      <path d="M184 150 H215" class="h-pipe${intake ? " flow" : ""}"/>
+      ${obj(c, "hpp", `${pump(230, 150, hpp, !c.fresh("hpp.running"))}${label(230, 186, t.hpp ?? "HPP-1", "h-tagname", "middle")}${state(230, 200, hpp ? "RUN" : on(c, "alarm.suction") ? "TRIP LS" : "STOP", !hpp)}${box(c, 200, 96, "pressure.feed", 10, 1, "bar", { w: 50, tag: "PT FEED", alarm: on(c, "alarm.high_pressure") })}${alarmMark(c, "hpp", 258, 128)}`, { x: 196, y: 82, w: 92, h: 124 })}
+      <path d="M245 150 H300" class="h-pipe${hpp ? " flow" : ""}"/>
+      ${obj(
+        c,
+        "ro",
+        `<rect x="300" y="122" width="160" height="56" rx="10" class="h-vessel${hpp ? " run" : ""}"/>
+        ${label(380, 144, (t.train ?? "RO train 1").toUpperCase(), "h-tagname", "middle")}
+        ${label(380, 162, `REC ${num(c, "recovery.actual", 10, 1)} %  SP ${num(c, "setpoint.recovery", 10, 1)} %`, "h-small", "middle")}
+        ${box(c, 316, 196, "flow.permeate", 1, 0, "m³/h", { w: 50, tag: "FT PERMEATE" })}`,
+        { x: 294, y: 116, w: 172, h: 104 },
+      )}
+      <path d="M460 140 H525" class="h-pipe thin${producing ? " flow" : ""}"/>
+      ${obj(
+        c,
+        "quality",
+        `${valve(540, 140, !diverted)}
+        <path d="M555 140 H${tx}" class="h-pipe thin${producing && !diverted ? " flow" : ""}"/>
+        <path d="M540 152 V250" class="h-pipe thin${producing && diverted ? " flow" : ""}"/>${label(540, 266, "DRAIN", "h-small", "middle")}
+        ${box(c, 478, 96, "cond.permeate", 1, 0, "µS/cm", { w: 48, tag: `QT ${t.analyser ?? "QA-1"}`, alarm: on(c, "alarm.off_spec") })}
+        ${state(540, 124, diverted ? "DIVERT" : on(c, "quality.auto") ? "AUTO" : "FORCED", diverted || !on(c, "quality.auto"))}
+        ${alarmMark(c, "quality", 572, 120)}`,
+        { x: 470, y: 82, w: 124, h: 192 },
+      )}
+      <path d="M460 170 H480 V300 H16" class="h-pipe thin${hpp ? " flow" : ""}"/>${label(20, 294, (t.outfall ?? "brine outfall").toUpperCase(), "h-small")}
+      ${obj(
+        c,
+        "tank",
+        `<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" class="h-vessel"/>
+        <rect x="${tx + 1}" y="${ty + th - fill}" width="${tw - 2}" height="${fill}" class="h-fill"/>
+        ${label(tx + tw / 2, ty - 8, t.tank ?? "T-301", "h-tagname", "middle")}
+        ${box(c, tx + 18, ty + 70, "level.product", 10, 1, "%", { w: 46 })}
+        <path d="M${tx + tw / 2} ${ty + th} V${ty + th + 24} H710" class="h-pipe"/>${label(tx + 4, ty + th + 40, (t.city ?? "city").toUpperCase(), "h-small")}
+        ${alarmMark(c, "tank", tx + tw - 4, ty + 10)}`,
+        { x: tx - 6, y: ty - 22, w: tw + 12, h: th + 28 },
+      )}
+      ${obj(
+        c,
+        "sis",
+        `<rect x="300" y="20" width="200" height="66" class="h-panel${sisBad ? " bad" : ""}"/>
+        ${label(312, 40, `${sis}  HIGH-PRESSURE TRIP`, "h-tagname")}
+        ${state(312, 60, on(c, "sis.bypassed") ? "BYPASSED" : on(c, "sis.tripped") ? "TRIPPED" : "ARMED", sisBad, "start")}
+        ${label(400, 60, `trip ${num(c, "sis.trip_pressure", 10, 1)} bar`, "h-small")}
+        ${box(c, 312, 64, "sis.pressure", 10, 1, "bar", { w: 48 })}
+        ${alarmMark(c, "sis", 488, 34)}`,
+        { x: 294, y: 14, w: 212, h: 78 },
+      )}
+    </svg>`;
+  };
+  return { objects, alarms, svg };
+}
+
+// ---------------------------------------------------------------- electrical substation
+
+function substation(sim: Sim): ScreenDef {
+  const t = sim.plant.tags;
+  const p = sim.plant.params;
+  const prot = sim.safetyName ?? "PROT";
+  const fname = (f: string) => `${t[f] ?? f.toUpperCase()} ${t[`${f}name`] ?? ""}`.trim();
+  const cbPair = (sig: string, label: string, warn: string) => ({ kind: "pair" as const, sig, label, one: "Close", zero: "Open", confirm: { value: 0 as const, text: warn } });
+  const feeder = (f: string, warn: string): HmiObject => ({
+    id: f,
+    tag: t[f] ?? f.toUpperCase(),
+    title: `Feeder ${fname(f)}`,
+    rows: [
+      { label: "Breaker", sig: `cb.${f}`, on: "Closed", off: "Open" },
+      ...(f === "f2" ? [{ label: "Earth switch", sig: "es.f2", on: "CLOSED (earthed)", off: "Open" }, { label: "Interlock", sig: "interlock.enable", on: "On", off: "OFF" }] : []),
+    ],
+    controls: [
+      cbPair(`cb.${f}`, "Breaker", warn),
+      ...(f === "f2"
+        ? [{ kind: "pair" as const, sig: "es.f2", label: "Earth switch", one: "Close", zero: "Open", confirm: { value: 1 as const, text: "Earth feeder F2 for maintenance? Only with the breaker open and a permit to work." }, blocked: (c: Ctx) => (on(c, "cb.f2") && on(c, "bus.live") ? "Open the feeder breaker first." : undefined) }]
+        : []),
+    ],
+    note: f === "f2" ? () => "The RTU interlock refuses to close the breaker onto a closed earth switch, and to close the earth switch onto a live feeder." : undefined,
+  });
+  const objects: HmiObject[] = [
+    { id: "l1", tag: t.line1 ?? "L1", title: "Incoming line L1", rows: [{ label: "Breaker", sig: "cb.l1", on: "Closed", off: "Open" }], controls: [cbPair("cb.l1", "Breaker", "Open line L1? The substation runs on L2 alone.")] },
+    { id: "l2", tag: t.line2 ?? "L2", title: "Incoming line L2", rows: [{ label: "Breaker", sig: "cb.l2", on: "Closed", off: "Open" }], controls: [cbPair("cb.l2", "Breaker", "Open line L2? The substation runs on L1 alone.")] },
+    {
+      id: "tx",
+      tag: `${t.tx1 ?? "T1"}, ${t.tx2 ?? "T2"}`,
+      title: "Transformers 132/33 kV",
+      rows: [
+        { label: `${t.tx1 ?? "T1"} breaker`, sig: "cb.t1", on: "Closed", off: "Open" },
+        { label: `${t.tx2 ?? "T2"} breaker`, sig: "cb.t2", on: "Closed", off: "Open" },
+        { label: "Loading", sig: "loading.tx", scale: 1, digits: 0, unit: "%" },
+        { label: "Winding temperature", sig: "temp.tx", scale: 1, digits: 0, unit: "°C" },
+      ],
+      controls: [cbPair("cb.t1", `${t.tx1 ?? "T1"}`, "Take T1 out of service? T2 carries the whole load, and the RTU sheds feeders if it overloads."), cbPair("cb.t2", `${t.tx2 ?? "T2"}`, "Take T2 out of service? T1 carries the whole load, and the RTU sheds feeders if it overloads.")],
+      note: () => `Each transformer is rated ${p.txRating} MVA. Winding alarm ${p.tempAlarm} °C, trip ${p.tempTrip} °C.`,
+    },
+    {
+      id: "bus",
+      tag: "33 kV bus",
+      title: "Bus voltage",
+      rows: [
+        { label: "Bus", sig: "bus.live", on: "Live", off: "DEAD", bad: false },
+        { label: "Voltage", sig: "voltage.bus", scale: 10, digits: 1, unit: "kV" },
+        { label: "Setpoint", sig: "setpoint.voltage", scale: 10, digits: 1, unit: "kV" },
+        { label: "Load served", sig: "load.served", scale: 1, digits: 0, unit: "MW" },
+      ],
+      controls: [{ kind: "setpoint", sig: "setpoint.voltage", label: "Voltage setpoint", scale: 10, digits: 1, unit: "kV", min: Math.round(p.nominalVoltage * (1 - p.voltageBand / 100) * 10) / 10, max: Math.round(p.nominalVoltage * (1 + p.voltageBand / 100) * 10) / 10 }],
+      note: () => `The tap changers hold the bus on the setpoint. The HMI keeps it inside ${p.nominalVoltage} kV ± ${p.voltageBand} %.`,
+    },
+    feeder("f1", "Open F1? The industrial park loses power."),
+    feeder("f2", "Open F2? Homes on the residential feeder lose power."),
+    feeder("f3", "Open F3? The hospital goes to its generators and the water pumping station stops."),
+    {
+      id: "shed",
+      tag: "UFLS",
+      title: "Automatic load shedding",
+      rows: [
+        { label: "Frequency", sig: "freq", scale: 100, digits: 2, unit: "Hz" },
+        { label: "Shed below", sig: "setpoint.shed_freq", scale: 100, digits: 2, unit: "Hz" },
+        { label: "Mode", sig: "shed.auto", on: "Auto", off: "OFF" },
+        { label: "Feeder shed", sig: "shed.active", on: "YES", off: "No", bad: true },
+      ],
+      controls: [
+        { kind: "pair", sig: "shed.auto", label: "Load shedding", one: "Auto", zero: "Off", confirm: { value: 0, text: "Switch automatic load shedding off? An overloaded transformer or a grid frequency drop would not shed load." } },
+        { kind: "setpoint", sig: "setpoint.shed_freq", label: "Shed below", scale: 100, digits: 2, unit: "Hz", min: 47.5, max: 49.5 },
+      ],
+      note: () => `The RTU opens ${t.f1 ?? "F1"} first, then ${t.f2 ?? "F2"}, when the frequency drops below the setting or a transformer stays above ${p.overloadShed} %. ${t.f3 ?? "F3"} is never shed.`,
+    },
+    {
+      id: "prot",
+      tag: prot,
+      title: "Feeder protection relay",
+      rows: [
+        { label: "Protection", sig: "prot.blocked", on: "BLOCKED", off: "In service", bad: true },
+        { label: "Tripped", sig: "prot.tripped", on: "Yes", off: "No" },
+        { label: "Fault", sig: "fault.active", on: "FAULT", off: "None", bad: true },
+        { label: "Feeder current", sig: "prot.current", scale: 1, digits: 0, unit: "A" },
+        { label: "Pickup", sig: "prot.pickup", scale: 1, digits: 0, unit: "A" },
+      ],
+      controls: [],
+      note: () => "Relay settings are changed at the relay with the engineering tool, under a settings change procedure. The HMI shows them but cannot change them.",
+    },
+  ];
+  const alarms: HmiAlarm[] = [
+    { id: "dead", prio: 1, text: "33 kV bus dead: every feeder off", obj: "bus", active: (c) => c.has("bus.live") && !on(c, "bus.live") },
+    { id: "fault", prio: 1, text: `Fault on ${t.f2 ?? "F2"}`, obj: "prot", active: (c) => on(c, "fault.active") },
+    { id: "prot-block", prio: 1, text: `${prot} protection blocked`, obj: "prot", active: (c) => on(c, "prot.blocked") },
+    { id: "f3", prio: 1, text: `${fname("f3")} off`, obj: "f3", active: (c) => on(c, "bus.live") && c.has("cb.f3") && !on(c, "cb.f3") },
+    { id: "f1", prio: 2, text: `${fname("f1")} off`, obj: "f1", active: (c) => on(c, "bus.live") && c.has("cb.f1") && !on(c, "cb.f1") },
+    { id: "f2", prio: 2, text: `${fname("f2")} off`, obj: "f2", active: (c) => on(c, "bus.live") && c.has("cb.f2") && !on(c, "cb.f2") && !on(c, "es.f2") },
+    { id: "pickup", prio: 2, text: "Protection pickup above the fault current", obj: "prot", active: (c) => c.has("prot.pickup") && c.v("prot.pickup") >= p.faultCurrent },
+    { id: "overload", prio: 2, text: "Transformer overloaded", obj: "tx", active: (c) => on(c, "alarm.overload") },
+    { id: "temp", prio: 2, text: "Winding temperature high", obj: "tx", active: (c) => on(c, "alarm.temp") },
+    { id: "volt", prio: 2, text: "Bus voltage outside the band", obj: "bus", active: (c) => on(c, "alarm.voltage") },
+    { id: "ilk-blocked", prio: 2, text: `Interlock refused a command on ${t.f2 ?? "F2"}`, obj: "f2", active: (c) => on(c, "interlock.blocked") },
+    { id: "ilk-off", prio: 2, text: `${t.f2 ?? "F2"} earth switch interlock off`, obj: "f2", active: (c) => c.has("interlock.enable") && !on(c, "interlock.enable") },
+    { id: "earthed", prio: 3, text: `${t.f2 ?? "F2"} earthed for maintenance`, obj: "f2", active: (c) => on(c, "es.f2") },
+    { id: "shed-off", prio: 3, text: "Automatic load shedding off", obj: "shed", active: (c) => c.has("shed.auto") && !on(c, "shed.auto") },
+  ];
+  const svg = (c: Ctx) => {
+    const l1 = on(c, "cb.l1");
+    const l2 = on(c, "cb.l2");
+    const hv = l1 || l2;
+    const t1 = on(c, "cb.t1");
+    const t2 = on(c, "cb.t2");
+    const lv = on(c, "bus.live");
+    const cb = (x: number, y: number, closed: boolean, sig: string) => `<rect x="${x - 9}" y="${y - 9}" width="18" height="18" class="h-cb${closed ? " closed" : ""}${c.fresh(sig) ? "" : " stale"}"/>`;
+    const txSym = (x: number, y: number, live: boolean) => `<g class="h-tx${live ? " live" : ""}"><circle cx="${x}" cy="${y - 8}" r="11"/><circle cx="${x}" cy="${y + 8}" r="11"/></g>`;
+    const feederSvg = (f: string, x: number) => {
+      const closed = on(c, `cb.${f}`);
+      const live = lv && closed && !(f === "f2" && on(c, "es.f2"));
+      const earthed = f === "f2" && on(c, "es.f2");
+      return obj(
+        c,
+        f,
+        `<path d="M${x} 214 V${236}" class="h-line${lv ? " live" : ""}"/>${cb(x, 245, closed, `cb.${f}`)}<path d="M${x} 254 V300" class="h-line${live ? " live" : ""}"/>
+        ${earthed ? `<path d="M${x} 280 H${x + 22} V292 M${x + 14} 296 H${x + 30} M${x + 17} 300 H${x + 27}" class="h-line"/>` : ""}
+        ${label(x, 316, t[f] ?? f.toUpperCase(), "h-tagname", "middle")}${label(x, 328, (t[`${f}name`] ?? "").toUpperCase(), "h-small", "middle")}
+        ${state(x - 16, 249, closed ? "CL" : "OP", !closed, "end")}${alarmMark(c, f, x + 24, 236)}`,
+        { x: x - 50, y: 220, w: 100, h: 112 },
+      );
+    };
+    return `<svg class="hmi-svg" viewBox="0 0 720 340" width="100%">
+      ${label(150, 16, "GRID 132 kV", "h-small", "middle")}${label(410, 16, "GRID 132 kV", "h-small", "middle")}
+      ${obj(c, "l1", `<path d="M150 22 V51" class="h-line live"/>${cb(150, 60, l1, "cb.l1")}<path d="M150 69 V96" class="h-line${l1 ? " live" : ""}"/>${label(170, 64, t.line1 ?? "L1", "h-tagname")}${alarmMark(c, "l1", 196, 60)}`, { x: 120, y: 20, w: 90, h: 80 })}
+      ${obj(c, "l2", `<path d="M410 22 V51" class="h-line live"/>${cb(410, 60, l2, "cb.l2")}<path d="M410 69 V96" class="h-line${l2 ? " live" : ""}"/>${label(430, 64, t.line2 ?? "L2", "h-tagname")}${alarmMark(c, "l2", 456, 60)}`, { x: 380, y: 20, w: 90, h: 80 })}
+      <path d="M100 100 H480" class="h-bus${hv ? " live" : ""}"/>${label(486, 104, "132 kV", "h-small")}
+      ${obj(
+        c,
+        "tx",
+        `<path d="M200 100 V116" class="h-line${hv ? " live" : ""}"/>${cb(200, 125, t1, "cb.t1")}<path d="M200 134 V146" class="h-line${hv && t1 ? " live" : ""}"/>${txSym(200, 164, hv && t1)}<path d="M200 183 V210" class="h-line${hv && t1 ? " live" : ""}"/>
+        <path d="M360 100 V116" class="h-line${hv ? " live" : ""}"/>${cb(360, 125, t2, "cb.t2")}<path d="M360 134 V146" class="h-line${hv && t2 ? " live" : ""}"/>${txSym(360, 164, hv && t2)}<path d="M360 183 V210" class="h-line${hv && t2 ? " live" : ""}"/>
+        ${label(222, 168, t.tx1 ?? "T1", "h-tagname")}${label(382, 168, t.tx2 ?? "T2", "h-tagname")}
+        ${box(c, 240, 150, "loading.tx", 1, 0, "%", { w: 40, tag: "LOAD", alarm: on(c, "alarm.overload") })}${box(c, 400, 150, "temp.tx", 1, 0, "°C", { w: 40, tag: "WDG", alarm: on(c, "alarm.temp") })}
+        ${alarmMark(c, "tx", 460, 130)}`,
+        { x: 176, y: 108, w: 300, h: 100 },
+      )}
+      ${obj(c, "bus", `<path d="M80 214 H640" class="h-bus${lv ? " live" : ""}"/>${box(c, 560, 186, "voltage.bus", 10, 1, "kV", { w: 46, tag: "33 kV BUS", alarm: on(c, "alarm.voltage") })}${alarmMark(c, "bus", 650, 196)}`, { x: 76, y: 172, w: 590, h: 48 })}
+      ${feederSvg("f1", 150)}${feederSvg("f2", 360)}${feederSvg("f3", 570)}
+      ${obj(
+        c,
+        "shed",
+        `<rect x="10" y="120" width="150" height="60" class="h-panel${on(c, "shed.active") ? " bad" : ""}"/>
+        ${label(20, 138, "LOAD SHEDDING", "h-tagname")}
+        ${label(20, 156, `${num(c, "freq", 100, 2)} Hz, shed < ${num(c, "setpoint.shed_freq", 100, 2)}`, "h-small")}
+        ${state(20, 172, on(c, "shed.active") ? "FEEDER SHED" : on(c, "shed.auto") ? "AUTO" : "OFF", on(c, "shed.active") || !on(c, "shed.auto"), "start")}
+        ${alarmMark(c, "shed", 150, 134)}`,
+        { x: 4, y: 114, w: 162, h: 72 },
+      )}
+      ${obj(
+        c,
+        "prot",
+        `<rect x="520" y="22" width="190" height="70" class="h-panel${on(c, "prot.blocked") || on(c, "fault.active") ? " bad" : ""}"/>
+        ${label(532, 42, `${prot}  FEEDER PROTECTION`, "h-tagname")}
+        ${state(532, 62, on(c, "fault.active") ? "FAULT" : on(c, "prot.blocked") ? "BLOCKED" : on(c, "prot.tripped") ? "TRIPPED" : "IN SERVICE", on(c, "prot.blocked") || on(c, "fault.active"), "start")}
+        ${label(532, 80, `pickup ${num(c, "prot.pickup", 1, 0)} A`, "h-small")}
+        ${alarmMark(c, "prot", 698, 36)}`,
+        { x: 514, y: 16, w: 202, h: 82 },
+      )}
+    </svg>`;
+  };
+  return { objects, alarms, svg };
+}
+
+// ---------------------------------------------------------------- food and beverage line
+
+function food(sim: Sim): ScreenDef {
+  const t = sim.plant.tags;
+  const p = sim.plant.params;
+  const ccp = sim.safetyName ?? "CCP";
+  const objects: HmiObject[] = [
+    {
+      id: "mix",
+      tag: "MIX-1",
+      title: "Mixing and brix",
+      rows: [
+        { label: "Brix", sig: "brix", scale: 10, digits: 1, unit: "°Bx" },
+        { label: "Recipe", sig: "setpoint.brix", scale: 10, digits: 1, unit: "°Bx" },
+        { label: "Brix alarm", sig: "alarm.brix", on: "OUT OF SPEC", off: "In spec", bad: true },
+      ],
+      controls: [],
+      note: () => `The recipe comes from the MES with each production order. Spec ${(p.brix - p.brixTol).toFixed(1)} to ${(p.brix + p.brixTol).toFixed(1)} °Bx.`,
+    },
+    {
+      id: "pump",
+      tag: t.pump ?? "P-201",
+      title: "Product pump",
+      rows: [
+        { label: "State", sig: "pump.running", on: "Running", off: "Stopped" },
+        { label: "Flow", sig: "flow", scale: 1, digits: 0, unit: "L/h" },
+      ],
+      controls: [{ kind: "pair", sig: "pump.run", label: "Product pump", one: "Start", zero: "Stop", confirm: { value: 0, text: "Stop the product pump? The filler runs its bowl empty and stops." } }],
+    },
+    {
+      id: "past",
+      tag: t.pasteuriser ?? "PHE-1",
+      title: "Pasteuriser",
+      rows: [
+        { label: "Outlet", sig: "temp.outlet", scale: 10, digits: 1, unit: "°C" },
+        { label: "Setpoint", sig: "setpoint.temp", scale: 10, digits: 1, unit: "°C" },
+        { label: "Below legal minimum", sig: "alarm.temp_low", on: "ALARM", off: "No", bad: true },
+        { label: "Steam control", sig: "steam.auto", on: "Auto", off: "OFF" },
+      ],
+      controls: [
+        { kind: "setpoint", sig: "setpoint.temp", label: "Pasteurisation", scale: 10, digits: 1, unit: "°C", min: p.legalMin + 1, max: p.highTrip - 5 },
+        { kind: "pair", sig: "steam.auto", label: "Steam control", one: "Auto", zero: "Off", confirm: { value: 0, text: "Turn the steam off? The juice cools and the CCP controller diverts it." } },
+      ],
+      note: () => `The HMI keeps the setpoint at least 1 °C above the legal minimum of ${p.legalMin} °C.`,
+    },
+    {
+      id: "ccp",
+      tag: ccp,
+      title: "CCP controller and diversion valve",
+      rows: [
+        { label: "Valve", sig: "ccp.diverting", on: "DIVERT", off: "Forward" },
+        { label: "Holding tube", sig: "ccp.temp", scale: 10, digits: 1, unit: "°C" },
+        { label: "Divert below", sig: "ccp.min_temp", scale: 10, digits: 1, unit: "°C" },
+        { label: "Bypass", sig: "ccp.bypassed", on: "BYPASSED", off: "Not bypassed", bad: true },
+        { label: "High trip", sig: "ccp.high_trip", on: "STEAM CUT", off: "No", bad: true },
+      ],
+      controls: [],
+      note: () => `The CCP controller checks the holding tube with its own sensor and sends juice below the legal minimum back to the balance tank. The HMI shows it but cannot change it.`,
+    },
+    {
+      id: "filler",
+      tag: t.filler ?? "FL-1",
+      title: "Filler",
+      rows: [
+        { label: "State", sig: "filler.running", on: "Running", off: "Stopped" },
+        { label: "Speed", sig: "speed.actual", scale: 1, digits: 0, unit: "bottles/min" },
+        { label: "Setpoint", sig: "setpoint.speed", scale: 1, digits: 0, unit: "bottles/min" },
+        { label: "Starved", sig: "alarm.starved", on: "NO PRODUCT", off: "No", bad: true },
+      ],
+      controls: [
+        { kind: "pair", sig: "filler.run", label: "Filler", one: "Start", zero: "Stop", confirm: { value: 0, text: "Stop the filler?" } },
+        { kind: "setpoint", sig: "setpoint.speed", label: "Filler speed", scale: 1, digits: 0, unit: "bottles/min", min: 60, max: p.fillerCapacity },
+      ],
+      note: () => `Rated for ${p.fillerCapacity} bottles a minute. The bowl holds about ${p.bufferSeconds} s of juice.`,
+    },
+    {
+      id: "qc",
+      tag: t.inspection ?? "QC-1",
+      title: "Fill and cap inspection",
+      rows: [
+        { label: "Good", sig: "qc.good", scale: 1, digits: 0, unit: "/min" },
+        { label: "Rejected", sig: "qc.rejects", scale: 1, digits: 0, unit: "/min" },
+        { label: "Reject rate", sig: "qc.reject_pct", scale: 10, digits: 1, unit: "%" },
+      ],
+      controls: [],
+    },
+  ];
+  const tempLow = (c: Ctx) => c.has("temp.outlet") && on(c, "pump.running") && c.v("temp.outlet") < p.legalMin * 10;
+  const alarms: HmiAlarm[] = [
+    { id: "unsafe", prio: 1, text: "Under-pasteurised juice going to the filler", obj: "ccp", active: (c) => tempLow(c) && c.has("ccp.diverting") && !on(c, "ccp.diverting") },
+    { id: "bypass", prio: 1, text: `${ccp} bypassed: under-temperature juice would not be diverted`, obj: "ccp", active: (c) => on(c, "ccp.bypassed") },
+    { id: "divert", prio: 2, text: `${t.fdv ?? "FDV"} diverting: juice below ${(p.legalMin).toFixed(1)} °C`, obj: "ccp", active: (c) => on(c, "ccp.diverting") },
+    { id: "high", prio: 2, text: `${ccp} high temperature trip: steam cut`, obj: "ccp", active: (c) => on(c, "ccp.high_trip") },
+    { id: "templow", prio: 2, text: `${t.pasteuriser ?? "Pasteuriser"} below the legal minimum`, obj: "past", active: (c) => on(c, "alarm.temp_low") },
+    { id: "starved", prio: 2, text: `${t.filler ?? "Filler"} starved: no product`, obj: "filler", active: (c) => on(c, "alarm.starved") },
+    { id: "brix", prio: 2, text: "Brix out of spec", obj: "mix", active: (c) => on(c, "alarm.brix") },
+    { id: "pump", prio: 2, text: `${t.pump ?? "Pump"} stopped`, obj: "pump", active: (c) => c.has("pump.running") && !on(c, "pump.running") },
+    { id: "steam", prio: 3, text: "Steam control off", obj: "past", active: (c) => c.has("steam.auto") && !on(c, "steam.auto") },
+    { id: "filler-off", prio: 3, text: `${t.filler ?? "Filler"} stopped`, obj: "filler", active: (c) => c.has("filler.run") && !on(c, "filler.run") },
+  ];
+  const svg = (c: Ctx) => {
+    const pump1 = on(c, "pump.running");
+    const div = on(c, "ccp.diverting");
+    const fwd = pump1 && !div;
+    const filler = on(c, "filler.running");
+    const ccpBad = on(c, "ccp.bypassed") || tempLow(c);
+    return `<svg class="hmi-svg" viewBox="0 0 720 330" width="100%">
+      ${obj(
+        c,
+        "mix",
+        `<rect x="20" y="110" width="70" height="90" class="h-vessel"/>
+        ${label(55, 102, "BALANCE TANK", "h-tagname", "middle")}
+        ${box(c, 28, 142, "brix", 10, 1, "°Bx", { w: 44, tag: "BRIX", alarm: on(c, "alarm.brix") })}
+        ${label(28, 186, `REC ${num(c, "setpoint.brix", 10, 1)}`, "h-small")}
+        ${alarmMark(c, "mix", 84, 116)}`,
+        { x: 14, y: 88, w: 82, h: 118 },
+      )}
+      <path d="M90 160 H125" class="h-pipe${pump1 ? " flow" : ""}"/>
+      ${obj(c, "pump", `${pump(140, 160, pump1, !c.fresh("pump.running"))}${label(140, 196, t.pump ?? "P-201", "h-tagname", "middle")}${state(140, 210, pump1 ? "RUN" : "STOP", !pump1)}${alarmMark(c, "pump", 166, 138)}`, { x: 116, y: 130, w: 54, h: 88 })}
+      <path d="M155 160 H190" class="h-pipe${pump1 ? " flow" : ""}"/>
+      ${obj(
+        c,
+        "past",
+        `<rect x="190" y="128" width="96" height="64" rx="4" class="h-vessel${pump1 && on(c, "steam.auto") ? " run" : ""}"/>
+        ${label(238, 146, t.pasteuriser ?? "PHE-1", "h-tagname", "middle")}
+        ${box(c, 206, 166, "temp.outlet", 10, 1, "°C", { w: 44, alarm: on(c, "alarm.temp_low") })}
+        ${label(196, 212, `SP ${num(c, "setpoint.temp", 10, 1)} °C  STEAM ${on(c, "steam.auto") ? "AUTO" : "OFF"}`, "h-small")}
+        ${alarmMark(c, "past", 280, 134)}`,
+        { x: 184, y: 122, w: 108, h: 98 },
+      )}
+      <path d="M286 160 H300 V140 H320 V180 H340 V140 H360 V180 H380 V160 H425" class="h-pipe thin${pump1 ? " flow" : ""}"/>
+      ${label(340, 200, "HOLDING TUBE", "h-small", "middle")}
+      ${obj(
+        c,
+        "ccp",
+        `${valve(440, 160, !div)}
+        ${label(440, 132, t.fdv ?? "FDV-1", "h-tagname", "middle")}
+        ${state(440, 146, on(c, "ccp.bypassed") ? "BYPASS" : div ? "DIVERT" : "FWD", div || on(c, "ccp.bypassed"))}
+        <path d="M440 172 V290 H55 V200" class="h-pipe thin${pump1 && div ? " flow" : ""}"/>${label(250, 284, "DIVERT TO BALANCE TANK", "h-small", "middle")}
+        <rect x="300" y="20" width="230" height="70" class="h-panel${ccpBad ? " bad" : ""}"/>
+        ${label(312, 40, `${ccp}  CCP PASTEURISATION`, "h-tagname")}
+        ${state(312, 60, on(c, "ccp.bypassed") ? "BYPASSED" : on(c, "ccp.high_trip") ? "HIGH TRIP" : div ? "DIVERTING" : "ARMED", ccpBad || on(c, "ccp.high_trip"), "start")}
+        ${label(410, 60, `divert < ${num(c, "ccp.min_temp", 10, 1)} °C`, "h-small")}
+        ${box(c, 312, 68, "ccp.temp", 10, 1, "°C", { w: 44 })}
+        ${alarmMark(c, "ccp", 518, 34)}`,
+        { x: 294, y: 14, w: 242, h: 196 },
+      )}
+      <path d="M455 160 H500" class="h-pipe thin${fwd ? " flow" : ""}"/>
+      ${obj(
+        c,
+        "filler",
+        `<circle cx="540" cy="160" r="36" class="h-vessel${filler ? " run" : ""}"/>
+        ${label(540, 156, t.filler ?? "FL-1", "h-tagname", "middle")}
+        ${label(540, 172, filler ? "RUN" : on(c, "alarm.starved") ? "STARVED" : "STOP", "h-small", "middle")}
+        ${box(c, 512, 216, "speed.actual", 1, 0, "/min", { w: 40, tag: "SPEED" })}
+        ${alarmMark(c, "filler", 572, 128)}`,
+        { x: 500, y: 118, w: 82, h: 120 },
+      )}
+      <path d="M576 160 H612" class="h-pipe thin${filler ? " flow" : ""}"/>
+      ${obj(
+        c,
+        "qc",
+        `<rect x="612" y="128" width="96" height="64" rx="4" class="h-vessel"/>
+        ${label(660, 146, t.inspection ?? "QC-1", "h-tagname", "middle")}
+        ${box(c, 624, 168, "qc.good", 1, 0, "/min", { w: 36, tag: "" })}
+        ${label(616, 212, `REJ ${num(c, "qc.reject_pct", 10, 1)} %`, "h-small")}
+        ${alarmMark(c, "qc", 702, 134)}`,
+        { x: 606, y: 122, w: 108, h: 98 },
+      )}
+    </svg>`;
+  };
+  return { objects, alarms, svg };
+}
+
+const SCREENS: Record<string, (sim: Sim) => ScreenDef> = { "water-tank": water, "gas-compressor": gas, "dc-cooling": dc, "metro-line": metro, "desal-ro": desal, substation, "food-line": food };
 
 /** The HMI screen for a site's process model, if ZoneSim has one. */
 export function screenFor(sim: Sim): ScreenDef | undefined {

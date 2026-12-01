@@ -1,0 +1,76 @@
+id: e12-full-design
+site: substation-1
+title: Segment the whole substation from scratch
+level: scenario
+minutes: 25
+topic: Zones and conduits
+intro: |
+  Final challenge for this substation. Starting from the flat network as
+  found, design the zones and conduits for the RTU, the protection relay,
+  the meter, the historian, the control centre link and the vendor's
+  access. Every feeder must stay on and the design review must pass every
+  check.
+
+  No step-by-step help this time. `report` tells you where you stand, and
+  `test` checks a single flow before you rely on it.
+tasks:
+  - Run `report`. Every data flow works and most security checks fail.
+  - Design zones for the office, the DMZ, operations, control and protection, and give the control centre's zone a target level.
+  - Add conduits with least-privilege rules, keep the relay read-only, and narrow the control centre link.
+  - Route the protection vendor's logins through ${jump}, with MFA.
+  - Finish when `report` shows every data flow and every security check passing, the protection zone has SL-T 3 or more, and every feeder is on.
+checks:
+  - name: Every station data flow works
+    required: all
+  - name: Every security check in the report passes
+    risk: all
+  - name: The protection zone has SL-T 3 or more
+    zone: { host: "${sis}", slAtLeast: 3 }
+  - name: The control centre cannot reach the protection relay
+    flow: { from: "${control-centre}", to: "${sis}", service: modbus, fc: 3, expect: blocked }
+  - name: Every feeder is on
+    state: { path: plant.feedersLive, equals: 3 }
+hints:
+  - "Start with the zones from lab E05, then conduits as in E06 with the filters from E07, and remote access as in E08."
+  - "Deleting the flat zone ${plc.zone} also removes the old WAN link and the vendor's direct path."
+  - "`report` shows the first problem for each failing check, and `test SRC DST SERVICE [fc N]` checks one flow."
+solution:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create protection --sl 3
+  - zone set ${control-centre.zone} --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add protection ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus fc read
+  - fw allow ops-control from ${historian} to ${meter} modbus fc 3,4
+  - conduit create ops-prot operations protection
+  - fw allow ops-prot from ${historian} to ${sis} modbus fc 2,4
+  - conduit create control-prot control protection
+  - fw allow control-prot from ${hmi} to ${sis} modbus fc read
+  - fw allow control-prot from ${ews} to ${sis} modbus fc read
+  - conduit create wan-control ${control-centre.zone} control
+  - fw allow wan-control from ${control-centre} to ${plc} modbus fc 1,2,3,4,5,6
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - conduit create inet-dmz ${vendor.zone} dmz
+  - fw allow inet-dmz from ${vendor} to ${jump} rdp
+  - conduit create dmz-control dmz control
+  - fw allow dmz-control from ${jump} to ${ews} rdp
+  - host config ${jump} mfa=on
+learned: |
+  That is a complete design for a substation: an office that never touches
+  the station, a historian that reads but cannot write, a protection relay
+  nobody can block over the network, a control centre that operates the RTU
+  and nothing else, and vendor access through one controlled door.
+refs:
+  - IEC 62443-3-2 (security risk assessment for system design)
+  - IEC 62351 (security for power system communications)

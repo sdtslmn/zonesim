@@ -1,0 +1,79 @@
+id: e11-control-centre-link
+site: substation-1
+title: Lock down the control centre link
+level: advanced
+minutes: 12
+topic: Conduits
+intro: |
+  The station's conduits are in good shape, except the two from the utility
+  WAN. They were built zone to zone: anything in ${control-centre.zone} may
+  send any Modbus request to the control zone and to the protection relay.
+  Today only ${control-centre} sits there. Tomorrow it may be a second
+  control centre, a test laptop, or an attacker who got onto the WAN.
+
+  Narrow the link to the one flow it carries: ${control-centre} operating
+  ${plc}.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create protection --sl 3
+  - zone set ${control-centre.zone} --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add protection ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus fc read
+  - fw allow ops-control from ${historian} to ${meter} modbus fc 3,4
+  - conduit create ops-prot operations protection
+  - fw allow ops-prot from ${historian} to ${sis} modbus fc 2,4
+  - conduit create control-prot control protection
+  - fw allow control-prot from ${hmi} to ${sis} modbus fc read
+  - fw allow control-prot from ${ews} to ${sis} modbus fc read
+  - conduit create wan-control ${control-centre.zone} control
+  - fw allow wan-control from ${control-centre.zone} to control modbus
+  - conduit create wan-prot ${control-centre.zone} protection
+  - fw allow wan-prot from ${control-centre.zone} to protection modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+tasks:
+  - "See the problem: `test ${control-centre} ${sis} modbus fc 5` and `test ${control-centre} ${plc} modbus fc 16`. Both get through."
+  - Run `ids links ${control-centre}` to see what the control centre really uses.
+  - Replace the rule on wan-control with one for ${control-centre} to ${plc}, function codes 1 to 6.
+  - Delete conduit wan-prot. The control centre has no business with the relay.
+  - Run `report` and check that "No host can write to the safety system" passes.
+checks:
+  - name: The control centre still operates the substation
+    required: ncc-rtu
+  - name: The control centre cannot reach the protection relay
+    flow: { from: "${control-centre}", to: "${sis}", service: modbus, fc: 3, expect: blocked }
+  - name: The control centre cannot reprogram ${plc}
+    flow: { from: "${control-centre}", to: "${plc}", service: modbus, fc: 16, expect: blocked }
+  - name: The control centre cannot reach the power quality meter
+    flow: { from: "${control-centre}", to: "${meter}", service: modbus, fc: 4, expect: blocked }
+  - name: The WAN rule names the control centre and the RTU
+    command: fw list wan-control
+    outputMatches: '${control-centre} → ${plc}\s+modbus'
+  - name: No host can write to the safety system
+    risk: sis-read-only
+hints:
+  - "`fw delete wan-control 1`, then `fw allow wan-control from ${control-centre} to ${plc} modbus fc 1,2,3,4,5,6`."
+  - "`conduit delete wan-prot` removes the link to the protection zone."
+solution:
+  - fw delete wan-control 1
+  - fw allow wan-control from ${control-centre} to ${plc} modbus fc 1,2,3,4,5,6
+  - conduit delete wan-prot
+learned: |
+  The link to the control centre is the station's most trusted conduit, and
+  the one an attacker on the utility WAN would try first. Rules that name a
+  host, a destination and function codes keep it to what the control centre
+  really does, and keep the relay out of reach from across the WAN.
+refs:
+  - IEC 62443-3-3 SR 5.1 (network segmentation)
+  - IEC 62351 (security for power system communications)

@@ -1,0 +1,43 @@
+id: r01-plant-tour
+site: desalination-1
+title: Get to know the desalination plant
+level: beginner
+minutes: 8
+topic: Asset inventory
+intro: |
+  You have just joined ${site.name} as its OT security engineer. The plant
+  turns seawater into drinking water: an intake pump, a high-pressure pump
+  at about ${param.nominalPressure} bar, reverse osmosis membranes, and a
+  product tank that feeds the ${tag.city}. Before you change anything, find
+  out what is there.
+
+  You are on the console, an out-of-band management station. It sends no
+  traffic on the plant network. To act from a host, log in to it with ssh,
+  or run one command there with `ssh HOST COMMAND`.
+tasks:
+  - Run `hosts`. Which three hosts are controllers? Which hosts sit on the internet?
+  - Run `plant` and `hmi` to see the pressure, the production, the water quality and what the operator sees.
+  - "Ask the RO train controller for its vendor, model and firmware from the engineering workstation: `ssh ${ews} modbus info ${plc}`."
+  - Write the RO train controller's firmware version into firmware.txt.
+  - Write the IP address of the high-pressure safety trip ${sis} into sis-ip.txt.
+checks:
+  - name: firmware.txt holds the RO train controller's firmware version
+    file: { path: firmware.txt, matches: '${plc.firmware}' }
+  - name: sis-ip.txt holds the IP address of ${sis}
+    file: { path: sis-ip.txt, matches: '${sis.ip}' }
+hints:
+  - "`hosts -o wide` adds each host's role and operating system. The plant builder and the water authority are outside."
+  - "`modbus info ${plc}` reads the device identification (function code 43). Look for MajorMinorRevision."
+  - "`echo ${plc.firmware} > firmware.txt` writes a file, `cat firmware.txt` shows it."
+solution:
+  - ssh ${ews} modbus info ${plc}
+  - echo ${plc.firmware} > firmware.txt
+  - echo ${sis.ip} > sis-ip.txt
+learned: |
+  A desalination plant is critical infrastructure: in many coastal cities it
+  makes most of the drinking water. Three controllers matter here: the RO
+  train controller that runs the pumps, the analyser that judges the water,
+  and the safety system that protects the membranes from overpressure.
+refs:
+  - IEC 62443-2-1 (asset inventory)
+  - AWWA cybersecurity guidance for water and wastewater systems

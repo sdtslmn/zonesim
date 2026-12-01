@@ -1,0 +1,63 @@
+id: e09-load-shedding
+site: substation-1
+title: The industrial park keeps losing power
+level: advanced
+minutes: 15
+topic: Incident response
+intro: |
+  Wednesday, 09:10. Feeder ${tag.f1} to the ${tag.f1name} opened on load
+  shedding. The control centre closed it again and it opened within
+  seconds. The grid frequency is normal. Nothing is wrong with the feeder.
+  The IDS raised alerts overnight. The station network is still flat.
+
+  Find out what changed, put it right, and stop it from happening again
+  without cutting the control centre off.
+setup:
+  - ssh ${office} nmap -p 502 ${plc.net}
+  - ssh ${office} modbus info ${plc}
+  - ssh ${office} modbus write ${plc} hr ${plc:setpoint.shed_freq} 5010
+settle: 60
+tasks:
+  - Run `plant` and read the load shedding setting. The normal value is ${param.shedFrequency} Hz, below the grid's normal 50 Hz.
+  - Read the alerts. Which host changed the setting? Write its name into attacker.txt.
+  - From ${hmi}, restore the setting (raw ${param.shedFrequency*100}), then close ${tag.f1} again (coil ${plc:cb.f1} = 1).
+  - "Contain it: that host must no longer reach ${plc} over Modbus, while every station data flow keeps working."
+  - Run `wait 30` and check that ${tag.f1} stays on.
+  - Acknowledge the alerts once they are handled.
+checks:
+  - name: attacker.txt names the source of the write
+    file: { path: attacker.txt, matches: '${office}|${office.ip}' }
+  - name: The load shedding setting is back to ${param.shedFrequency} Hz
+    register: { host: "${plc}", signal: setpoint.shed_freq, equals: "${param.shedFrequency*100}" }
+  - name: ${tag.f1} is on and stays on
+    state: { path: plant.f1Live, equals: true }
+  - name: The source host can no longer write to ${plc}
+    flow: { from: "${office}", to: "${plc}", service: modbus, fc: 6, expect: blocked }
+  - name: Every station data flow still works
+    required: all
+  - name: The alert for the write is acknowledged
+    alert: { title: Unauthorized Modbus write, src: "${office}", acked: true }
+hints:
+  - "`plant` shows the frequency next to the load shedding setting. A setting above 50 Hz sheds load all the time."
+  - "`ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.shed_freq} ${param.shedFrequency*100}`, then `ssh ${hmi} modbus write ${plc} coil ${plc:cb.f1} 1`."
+  - "Put ${office} in a zone of its own, then connect it to ${plc.zone} with one rule: ${office} to ${report-server} https."
+solution:
+  - alerts
+  - echo ${office} > attacker.txt
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.shed_freq} ${param.shedFrequency*100}
+  - ssh ${hmi} modbus write ${plc} coil ${plc:cb.f1} 1
+  - zone create enterprise --sl 1
+  - zone add enterprise ${office}
+  - conduit create ent-site enterprise ${plc.zone}
+  - fw allow ent-site from ${office} to ${report-server} https
+  - wait 30
+  - alerts ack all
+learned: |
+  The load shedding did exactly what its setting told it to. An attacker
+  who moves that one number above 50 Hz cuts a feeder whenever they like,
+  and it looks like the grid protecting itself. Turned the other way, below
+  47 Hz, the same change silently removes a defence the whole grid relies
+  on in a real emergency.
+refs:
+  - NIST SP 800-61 (incident handling)
+  - MITRE ATT&CK for ICS T0836 (modify parameter)

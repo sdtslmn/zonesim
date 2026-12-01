@@ -1,0 +1,40 @@
+id: f03-filler-speed
+site: food-beverage-1
+title: Speed up the filler for a big order
+level: beginner
+minutes: 8
+topic: Modbus basics
+intro: |
+  A supermarket order has come in early and the shift supervisor wants
+  more bottles an hour. The filler is rated for ${param.fillerCapacity}
+  bottles a minute and runs at ${param.fillerSpeed}. Raise it to
+  ${param.fillerSpeed+40} from the HMI, which writes a holding register with
+  function code 6.
+tasks:
+  - From ${hmi}, set the filler speed (${plc} holding register ${plc:setpoint.speed}) to ${param.fillerSpeed+40}.
+  - Read the register back to confirm the controller took it.
+  - Run `wait 30`, then `plant`. Check the reject rate at the inspection.
+checks:
+  - name: The filler speed setpoint is ${param.fillerSpeed+40} (hr ${plc:setpoint.speed})
+    register: { host: "${plc}", signal: setpoint.speed, equals: "${param.fillerSpeed+40}" }
+  - name: The filler runs at the new speed
+    state: { path: plant.fillerSpeed, equals: "${param.fillerSpeed+40}" }
+  - name: Rejects stay normal
+    state: { path: plant.rejectPct, lt: 1 }
+  - name: The IDS raised no alert, because ${hmi} is an expected writer
+    alert: { title: Unauthorized, exists: false }
+hints:
+  - "`modbus write ${plc} hr ${plc:setpoint.speed} ${param.fillerSpeed+40}` sends function code 6."
+  - "Run it on the HMI: `ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.speed} ${param.fillerSpeed+40}`."
+  - "Or work like an operator: open the HMI tab, click the filler, type ${param.fillerSpeed+40} as the speed and press Set."
+solution:
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.speed} ${param.fillerSpeed+40}
+  - ssh ${hmi} modbus read ${plc} hr ${plc:setpoint.speed}
+  - wait 30
+learned: |
+  The HMI will not go above the rated ${param.fillerCapacity} bottles a
+  minute. The controller itself has no such limit: the same write from
+  another host could run the filler past its rating, and the rejects climb
+  with every bottle above it.
+refs:
+  - ISA-88 (batch control, recipes and equipment control)

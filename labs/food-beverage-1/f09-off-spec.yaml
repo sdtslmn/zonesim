@@ -1,0 +1,64 @@
+id: f09-off-spec
+site: food-beverage-1
+title: Thousands of bottles out of spec
+level: advanced
+minutes: 15
+topic: Incident response
+intro: |
+  Thursday, 06:30. The quality lab flags the night shift's juice: too sweet,
+  well outside the recipe of ${param.brix} °Bx. Nobody on shift changed the
+  recipe, and the MES order still shows ${param.brix}. The IDS raised alerts
+  overnight. The line network is still flat.
+
+  Find out what changed, put the recipe right, hold the bad bottles, and
+  stop it from happening again without breaking the MES.
+setup:
+  - ssh ${office} nmap -p 502 ${plc.net}
+  - ssh ${office} modbus write ${plc} hr ${plc:setpoint.brix} 125
+settle: 180
+tasks:
+  - Run `plant`. Compare the brix and the recipe the line controller holds with the spec.
+  - Read the alerts. Which host changed the recipe? Write its name into attacker.txt.
+  - Write the number of off-spec bottles shown by `plant` into hold.txt, so quality can hold them.
+  - "Put the recipe back from the MES, which owns recipes: write ${param.brix*10} to ${plc} holding register ${plc:setpoint.brix} from ${mes}."
+  - "Contain it: that host must no longer reach ${plc} over Modbus, while every line data flow keeps working."
+  - Run `wait 120` and check that the brix is back in spec.
+  - Acknowledge the alerts once they are handled.
+checks:
+  - name: attacker.txt names the source of the write
+    file: { path: attacker.txt, matches: '${office}|${office.ip}' }
+  - name: hold.txt holds a bottle count
+    file: { path: hold.txt, matches: '^\s*\d+\s*(bottles)?\s*$' }
+  - name: The recipe is back to ${param.brix} °Bx
+    register: { host: "${plc}", signal: setpoint.brix, equals: "${param.brix*10}" }
+  - name: The brix is back in spec
+    state: { path: plant.brixOk, equals: true }
+  - name: The source host can no longer write to ${plc}
+    flow: { from: "${office}", to: "${plc}", service: modbus, fc: 6, expect: blocked }
+  - name: Every line data flow still works
+    required: all
+  - name: The alert for the write is acknowledged
+    alert: { title: Unauthorized Modbus write, src: "${office}", acked: true }
+hints:
+  - "`plant` shows the brix, the recipe the controller holds, and how many bottles are off spec."
+  - "`ssh ${mes} modbus write ${plc} hr ${plc:setpoint.brix} ${param.brix*10}` puts the recipe back."
+  - "Put ${office} in a zone of its own, then connect it to ${plc.zone} with one rule: ${office} to ${report-server} https."
+solution:
+  - alerts
+  - echo ${office} > attacker.txt
+  - echo 500 > hold.txt
+  - ssh ${mes} modbus write ${plc} hr ${plc:setpoint.brix} ${param.brix*10}
+  - zone create enterprise --sl 1
+  - zone add enterprise ${office}
+  - conduit create ent-site enterprise ${plc.zone}
+  - fw allow ent-site from ${office} to ${report-server} https
+  - wait 120
+  - alerts ack all
+learned: |
+  Nobody was hurt and nothing broke, and the plant still faces a hold, lab
+  tests and perhaps a recall. The MES showed the right recipe while the
+  controller ran another: compare what the controller holds with what the
+  MES sent, and alert when they differ.
+refs:
+  - NIST SP 800-61 (incident handling)
+  - MITRE ATT&CK for ICS T0836 (modify parameter)

@@ -1,0 +1,81 @@
+id: e06-conduits
+site: substation-1
+title: Connect the zones with conduits
+level: intermediate
+minutes: 15
+topic: Conduits
+intro: |
+  The zones are in place and the substation is cut off: the control centre
+  has lost it, the historian records nothing, and the HMI cannot see the
+  protection relay. Add conduits with firewall rules for exactly the flows
+  the station needs. A new conduit denies everything.
+
+  `plant` and `report` list each blocked flow and the reason.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create protection --sl 3
+  - zone set ${control-centre.zone} --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add protection ${sis}
+  - zone delete ${plc.zone}
+tasks:
+  - Run `plant` to see which data flows are blocked.
+  - "Create a conduit for each pair of zones that must talk, for example `conduit create wan-control ${control-centre.zone} control`."
+  - "Add an allow rule for each flow, for example `fw allow wan-control from ${control-centre} to ${plc} modbus`."
+  - Bring back every data flow except the protection vendor's remote login (that is lab E08).
+  - Keep the office away from the station. ${office} must not reach ${plc} or ${historian}.
+checks:
+  - name: The control centre operates the substation again
+    required: ncc-rtu
+  - name: The historian reads ${plc}
+    required: historian-rtu
+  - name: The historian reads the power quality meter
+    required: historian-meter
+  - name: The historian reads the protection relay
+    required: historian-prot
+  - name: The HMI shows the protection status
+    required: hmi-prot
+  - name: Engineers read the relay settings
+    required: ews-prot
+  - name: The historian copies data to ${report-server}
+    required: historian-replica
+  - name: Office reports work from ${report-server}
+    required: office-reports
+  - name: ${office} cannot reach ${plc}
+    flow: { from: "${office}", to: "${plc}", service: modbus, expect: blocked }
+  - name: ${office} cannot reach ${historian}
+    flow: { from: "${office}", to: "${historian}", service: https, expect: blocked }
+hints:
+  - "The historian talks to three zones: control (${plc} and ${meter}), protection (${sis}) and dmz (${report-server}). The HMI and ${ews} talk to protection."
+  - "The control centre needs one rule: `fw allow wan-control from ${control-centre} to ${plc} modbus`. It has no business with the relay or the meter."
+  - "Office reports: ${office} reads ${report-server}, so connect enterprise to dmz, never enterprise to operations."
+solution:
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus
+  - fw allow ops-control from ${historian} to ${meter} modbus
+  - conduit create ops-prot operations protection
+  - fw allow ops-prot from ${historian} to ${sis} modbus
+  - conduit create control-prot control protection
+  - fw allow control-prot from ${hmi} to ${sis} modbus
+  - fw allow control-prot from ${ews} to ${sis} modbus
+  - conduit create wan-control ${control-centre.zone} control
+  - fw allow wan-control from ${control-centre} to ${plc} modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+learned: |
+  Every conduit now carries named flows from named hosts, and the control
+  centre reaches the RTU and nothing else. But the historian may still write
+  to the RTU, and the HMI and the engineering workstation may write to the
+  protection relay, including the coil that blocks it. The next lab narrows
+  that.
+refs:
+  - IEC 62443-3-2 ZCR 3 (partition into zones and conduits)
+  - IEC 62443-3-3 SR 5.2 RE 1 (deny by default, allow by exception)

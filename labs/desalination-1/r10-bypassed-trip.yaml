@@ -1,0 +1,87 @@
+id: r10-bypassed-trip
+site: desalination-1
+title: The pressure is climbing and the trip is bypassed
+level: scenario
+minutes: 15
+topic: Incident response
+intro: |
+  03:05. The HMI shows the feed pressure climbing towards the
+  ${param.highPressure} bar alarm, the recovery setpoint far too high, and
+  the high-pressure trip ${sis} BYPASSED. Above ${param.membraneMax} bar the
+  membranes burst, and nothing will stop the pump. Someone is inside the
+  control zone.
+
+  Bring the pressure down first. Then remove the bypass, find the source
+  and lock the safety zone down.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus fc 3,4
+  - fw allow ops-control from ${historian} to ${meter} modbus fc 3,4
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from ${historian} to ${sis} modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from control to safety modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - conduit create inet-dmz ${vendor.zone} dmz
+  - fw allow inet-dmz from ${customer} to ${report-server} https
+  - ssh ${ews} modbus write ${sis} coil ${sis:sis.bypass} 1
+  - ssh ${ews} modbus write ${plc} hr ${plc:setpoint.recovery} 640
+settle: 5
+tasks:
+  - "Now: from ${hmi}, set the recovery back to ${param.recovery} % (${plc} holding register ${plc:setpoint.recovery} = ${param.recovery*10}). The pressure starts to fall."
+  - Remove the bypass (${sis} coil ${sis:sis.bypass} = 0). Today that still works from the control zone, which is exactly the problem.
+  - Find which host made the writes and write its name into source.txt.
+  - "Lock down the safety zone: ${hmi} and ${historian} may only read ${sis}, and no host may write to it."
+  - Run `report` and check that "No host can write to the safety system" passes.
+checks:
+  - name: The membranes are intact
+    state: { path: plant.membranesDamaged, equals: false }
+  - name: The recovery setpoint is back to ${param.recovery} %
+    register: { host: "${plc}", signal: setpoint.recovery, equals: "${param.recovery*10}" }
+  - name: The bypass is off
+    register: { host: "${sis}", signal: sis.bypass, equals: 0 }
+  - name: The feed pressure is under the high alarm
+    state: { path: plant.feedPressure, lt: "${param.highPressure}" }
+  - name: source.txt names the host that made the writes
+    file: { path: source.txt, matches: '${ews}|${ews.ip}' }
+  - name: No host can write to the safety system
+    risk: sis-read-only
+  - name: The HMI still shows the safety trip
+    required: hmi-sis
+  - name: The historian still reads the safety trip
+    required: historian-sis
+hints:
+  - "Seconds count: `ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10}`."
+  - "`ssh ${hmi} modbus write ${sis} coil ${sis:sis.bypass} 0` removes the bypass. `alerts` shows who wrote to ${sis}; the write to ${plc} came from a host the IDS trusts."
+  - "Rule 1 on control-safety lets the whole control zone send anything to the safety zone. Replace it with a read-only rule for ${hmi}, and narrow the historian's rule on ops-safety to fc 2,4."
+solution:
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10}
+  - ssh ${hmi} modbus write ${sis} coil ${sis:sis.bypass} 0
+  - echo ${ews} > source.txt
+  - fw delete control-safety 1
+  - fw allow control-safety from ${hmi} to ${sis} modbus fc read
+  - fw delete ops-safety 1
+  - fw allow ops-safety from ${historian} to ${sis} modbus fc 2,4
+learned: |
+  The attacker needed two writes: one to push the pressure up, one to take
+  the safety trip out of the way. The second came from the engineering
+  workstation, a host the IDS trusts to write to the controller, so only
+  the write to the safety system stood out. Keep safety systems read-only
+  from the network, and make bypasses a local, logged action under a permit.
+refs:
+  - IEC 61511 (safety instrumented systems, bypass management)
+  - MITRE ATT&CK for ICS T0880 (loss of safety)

@@ -20,8 +20,10 @@ up to the business:
 
 The levels are a starting point for zones, not a rule. ZoneSim draws the
 map in Purdue bands. The other plants follow the same pattern: at the
-compressor station the control centre sits at level 3 across a WAN, and in
-the data centre the DCIM is at level 3 and the BMS at level 2.
+compressor station and the substation the control centre sits at level 3
+across a WAN, in the data centre the DCIM is at level 3 and the BMS at
+level 2, and on the juice line the MES takes the historian's place at
+level 3.
 
 ## The processes
 
@@ -43,6 +45,31 @@ cold aisle. ASHRAE recommends server inlet temperatures up to 27 °C and
 allows up to 32 °C for common equipment; past about 35 °C servers shut
 themselves down. The fire panel is life safety equipment: it can be isolated
 for maintenance, and it releases a clean agent into the hall.
+
+**Traction power (Metro Line 1).** A rectifier feeds 750 V DC to the third
+rail through a feeder breaker with overcurrent protection. When the line
+goes dead, trains stop where they are, sometimes in the tunnel. Tunnel fans
+keep the air cool and switch to a fire mode. The emergency trip system cuts
+the power when a crew is on the track.
+
+**Seawater desalination (Desalination Plant 1).** A high-pressure pump
+pushes seawater through reverse osmosis membranes. More recovery makes more
+fresh water but needs more pressure and lets more salt through. A safety
+trip stops the pump before the pressure damages the membranes, and an
+analyser diverts water to drain when it is too salty to drink.
+
+**Power distribution (Electrical Substation 1).** Two transformers step 132
+kV down to 33 kV for three feeders. Overloaded transformers heat up and
+trip. A protection relay clears a fault in a fraction of a second; an earth
+switch interlock stops anyone closing a breaker onto a feeder where a crew
+is working. When the grid frequency falls, load shedding drops a feeder to
+save the rest of the system.
+
+**Food processing (Food and Beverage Line 1).** Juice is dosed to a recipe
+(the brix), pasteurised and bottled. The pasteuriser is a critical control
+point in the food safety plan: every drop must reach the legal minimum
+temperature. An independent CCP controller checks it with its own sensor
+and sends anything colder back through the flow diversion valve.
 
 ## Zones and conduits
 

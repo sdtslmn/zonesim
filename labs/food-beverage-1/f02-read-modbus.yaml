@@ -1,0 +1,42 @@
+id: f02-read-modbus
+site: food-beverage-1
+title: Read the line over Modbus
+level: beginner
+minutes: 10
+topic: Modbus basics
+intro: |
+  The HMI polls the line controller ${plc} every two seconds and the CCP
+  controller ${sis} every five. Temperatures sit in input registers in
+  tenths of a degree, so 750 means 75.0 °C. The CCP controller's divert
+  setting sits in a holding register.
+
+  In this lab you read the line the same way the HMI does.
+tasks:
+  - "Read the register maps from the vendor manuals: `modbus map ${plc}` and `modbus map ${sis}`. This sends no traffic."
+  - "Log in to the HMI: `ssh ${hmi}`."
+  - "Read the pasteuriser outlet temperature: `modbus read ${plc} ir ${plc:temp.outlet}`."
+  - Read the CCP controller's divert setting, ${sis} holding register ${sis:ccp.min_temp}.
+  - Type `exit`, and write the divert temperature in °C into divert.txt.
+checks:
+  - name: The outlet temperature was read from ${hmi} (function code 4)
+    command: flows --mine
+    outputMatches: '${hmi}\s+${plc}\s+modbus\s+\S*\b4\b'
+  - name: The divert setting was read from ${hmi} (function code 3)
+    command: flows --mine
+    outputMatches: '${hmi}\s+${sis}\s+modbus\s+\S*\b3\b'
+  - name: divert.txt holds the divert temperature in °C
+    file: { path: divert.txt, matches: '^\s*${param.legalMin}(\.0)?\s*(°C|C)?\s*$' }
+hints:
+  - "`modbus read ${sis} hr ${sis:ccp.min_temp}` reads one holding register."
+  - "A raw value of ${param.legalMin*10} in tenths of a degree is ${param.legalMin} °C. Write it with `echo ${param.legalMin} > divert.txt`."
+solution:
+  - ssh ${hmi} modbus read ${plc} ir ${plc:temp.outlet}
+  - ssh ${hmi} modbus read ${sis} hr ${sis:ccp.min_temp}
+  - echo ${param.legalMin} > divert.txt
+learned: |
+  The divert setting is the legal minimum written into the food safety plan.
+  Any host that can write that one register can let under-pasteurised juice
+  through, which makes the CCP controller as critical as any safety system
+  in a refinery.
+refs:
+  - Modbus Application Protocol Specification v1.1b3

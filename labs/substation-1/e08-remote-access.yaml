@@ -1,0 +1,79 @@
+id: e08-remote-access
+site: substation-1
+title: Protection vendor support through a jump host
+level: intermediate
+minutes: 12
+topic: Remote access
+intro: |
+  The protection vendor supports the relays with remote desktop straight
+  from the internet into the engineering workstation. If the vendor's laptop
+  or password is compromised, the attacker sits on the host with the most
+  rights in the station.
+
+  Route the vendor's logins through ${jump} in the DMZ, with multi-factor
+  authentication there. You also play the vendor to test the path:
+  `ssh ${vendor}`, then `rdp ...`.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create protection --sl 3
+  - zone set ${control-centre.zone} --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add protection ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus fc read
+  - fw allow ops-control from ${historian} to ${meter} modbus fc 3,4
+  - conduit create ops-prot operations protection
+  - fw allow ops-prot from ${historian} to ${sis} modbus fc 2,4
+  - conduit create control-prot control protection
+  - fw allow control-prot from ${hmi} to ${sis} modbus fc read
+  - fw allow control-prot from ${ews} to ${sis} modbus fc read
+  - conduit create wan-control ${control-centre.zone} control
+  - fw allow wan-control from ${control-centre} to ${plc} modbus fc 1,2,3,4,5,6
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - conduit create inet-control ${vendor.zone} control
+  - fw allow inet-control from ${vendor} to ${ews} rdp
+tasks:
+  - "See the current path: `fw list inet-control`. Try it as the vendor with `ssh ${vendor} rdp ${ews}`, then look at `alerts`."
+  - Let ${vendor} reach ${jump} over rdp (a new conduit from ${vendor.zone} to dmz).
+  - Let ${jump} reach ${ews} over rdp (dmz to control).
+  - "Turn on MFA on ${jump}: `host config ${jump} mfa=on`."
+  - Remove the direct path by deleting conduit inet-control.
+checks:
+  - name: The vendor still reaches ${ews}, through ${jump}
+    required: vendor-support
+  - name: The vendor cannot reach ${ews} directly
+    flow: { from: "${vendor}", to: "${ews}", service: rdp, expect: blocked }
+  - name: MFA is on at ${jump}
+    host: { name: "${jump}", mfa: true }
+  - name: The internet only reaches the DMZ
+    risk: internet-dmz-only
+  - name: Remote access passes the design review
+    risk: remote-access
+hints:
+  - "`conduit create inet-dmz ${vendor.zone} dmz`, then `fw allow inet-dmz from ${vendor} to ${jump} rdp`."
+  - "`conduit create dmz-control dmz control`, then `fw allow dmz-control from ${jump} to ${ews} rdp`."
+  - "`conduit delete inet-control` removes the direct path."
+solution:
+  - conduit create inet-dmz ${vendor.zone} dmz
+  - fw allow inet-dmz from ${vendor} to ${jump} rdp
+  - conduit create dmz-control dmz control
+  - fw allow dmz-control from ${jump} to ${ews} rdp
+  - host config ${jump} mfa=on
+  - conduit delete inet-control
+learned: |
+  The engineering workstation holds the tools and passwords for every relay
+  and RTU in the station. Vendor access to it ends in the DMZ, behind a
+  second factor, where each session can be approved, recorded and cut.
+refs:
+  - IEC 62443-3-3 SR 1.13 (access via untrusted networks)
+  - NERC CIP-005 (electronic security perimeters, interactive remote access)

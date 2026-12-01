@@ -1,0 +1,65 @@
+id: r09-keeps-tripping
+site: desalination-1
+title: The plant keeps tripping
+level: advanced
+minutes: 15
+topic: Incident response
+intro: |
+  Friday, 05:40. The high-pressure pump tripped on high pressure and the
+  plant stopped making water. The night operator restarted it once and it
+  tripped again. The product tank is falling. Nothing is wrong with the
+  pumps. The IDS raised alerts overnight. The network is still flat.
+
+  Find out what changed, put it right, and stop it from happening again
+  without cutting the HMI off.
+setup:
+  - ssh ${office} nmap -p 502 ${plc.net}
+  - ssh ${office} modbus info ${plc}
+  - ssh ${office} modbus write ${plc} hr ${plc:setpoint.recovery} 620
+settle: 150
+tasks:
+  - Run `plant` and read the recovery setpoint. The normal value is ${param.recovery} %.
+  - Read the alerts. Which host changed the setpoint? Write its name into attacker.txt.
+  - From ${hmi}, restore the recovery setpoint (raw ${param.recovery*10}), then start the high-pressure pump again (coil ${plc:hpp.run} = 1).
+  - "Contain it: that host must no longer reach ${plc} over Modbus, while every plant data flow keeps working."
+  - Run `wait 120` and check that the plant makes water again.
+  - Acknowledge the alerts once they are handled.
+checks:
+  - name: attacker.txt names the source of the write
+    file: { path: attacker.txt, matches: '${office}|${office.ip}' }
+  - name: The recovery setpoint is back to ${param.recovery} %
+    register: { host: "${plc}", signal: setpoint.recovery, equals: "${param.recovery*10}" }
+  - name: The high-pressure pump runs again
+    state: { path: plant.hppRunning, equals: true }
+  - name: The plant makes water again
+    state: { path: plant.permeateFlow, gt: 0 }
+  - name: The source host can no longer write to ${plc}
+    flow: { from: "${office}", to: "${plc}", service: modbus, fc: 6, expect: blocked }
+  - name: Every plant data flow still works
+    required: all
+  - name: The alert for the write is acknowledged
+    alert: { title: Unauthorized Modbus write, src: "${office}", acked: true }
+hints:
+  - "`plant` shows the recovery and its setpoint. `alerts show ID` gives the source IP, and `hosts | grep ${office.ip}` turns it into a name."
+  - "`ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10}`, then `ssh ${hmi} modbus write ${plc} coil ${plc:hpp.run} 1`."
+  - "Put ${office} in a zone of its own, then connect it to ${plc.zone} with one rule: ${office} to ${report-server} https."
+solution:
+  - alerts
+  - echo ${office} > attacker.txt
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10}
+  - ssh ${hmi} modbus write ${plc} coil ${plc:hpp.run} 1
+  - zone create enterprise --sl 1
+  - zone add enterprise ${office}
+  - conduit create ent-site enterprise ${plc.zone}
+  - fw allow ent-site from ${office} to ${report-server} https
+  - wait 120
+  - alerts ack all
+learned: |
+  Nothing was switched off. One setpoint asked for more water than the
+  membranes can make safely, and the safety system did its job: it stopped
+  the pump before the pressure reached ${param.membraneMax} bar. To the night
+  shift it looked like a faulty plant. The IDS alert on a write from an
+  unexpected host is what tells an attack from a fault.
+refs:
+  - NIST SP 800-61 (incident handling)
+  - MITRE ATT&CK for ICS T0836 (modify parameter)

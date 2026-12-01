@@ -1,0 +1,51 @@
+id: f04-flat-network
+site: food-beverage-1
+title: Stopping the line from the office
+level: beginner
+minutes: 12
+topic: Attack and detection
+intro: |
+  The production office PC ${office} sits on the same flat network as the
+  line controller. Play an attacker on it: find the controllers, then lower
+  the pasteurisation setpoint to 70 °C. The CCP controller does its job and
+  diverts the juice, the filler runs dry and the line stops. Nothing unsafe
+  reaches a bottle, but every minute costs ${param.fillerSpeed} bottles.
+
+  Watch what happens, then put it right. This is a simulated line, so go
+  ahead.
+tasks:
+  - "From ${office}, find the controllers: `ssh ${office} nmap ${plc.net}`."
+  - From ${office}, write 700 to ${plc} holding register ${plc:setpoint.temp}.
+  - Run `wait 90`, then `plant`. The diversion valve diverts and the filler is starved.
+  - On the console, run `alerts` and open the alert about the write with `alerts show ID`.
+  - From ${hmi}, set the pasteurisation setpoint back to ${param.pastTemp*10}, then `wait 60` until the filler runs again.
+  - Acknowledge the alerts once you have read them.
+checks:
+  - name: The IDS noticed the scan from ${office}
+    alert: { title: Network scan, src: "${office}" }
+  - name: The pasteurisation setpoint is back to ${param.pastTemp} °C
+    register: { host: "${plc}", signal: setpoint.temp, equals: "${param.pastTemp*10}" }
+  - name: The juice goes forward again
+    state: { path: plant.diverting, equals: false }
+  - name: The filler runs again
+    state: { path: plant.fillerRunning, equals: true }
+  - name: The alert for ${office}'s write is acknowledged
+    alert: { title: Unauthorized Modbus write, src: "${office}", acked: true }
+hints:
+  - "`ssh ${office} modbus write ${plc} hr ${plc:setpoint.temp} 700` lowers the setpoint."
+  - "`ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.temp} ${param.pastTemp*10}` puts it back. The pasteuriser needs a minute to heat up."
+  - "`alerts ack all` acknowledges every alert."
+solution:
+  - ssh ${office} nmap ${plc.net}
+  - ssh ${office} modbus write ${plc} hr ${plc:setpoint.temp} 700
+  - wait 90
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.temp} ${param.pastTemp*10}
+  - wait 60
+  - alerts ack all
+learned: |
+  The independent CCP controller kept the consumer safe, and the business
+  still lost production. One Modbus write from an office PC was enough. The
+  IDS saw it; preventing it takes zones and conduits.
+refs:
+  - MITRE ATT&CK for ICS T0836 (modify parameter)
+  - MITRE ATT&CK for ICS T0828 (loss of productivity and revenue)

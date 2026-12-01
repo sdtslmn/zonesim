@@ -1,0 +1,85 @@
+id: f07-modbus-dpi
+site: food-beverage-1
+title: Nobody bypasses the CCP from the network
+level: intermediate
+minutes: 12
+topic: Deep packet inspection
+intro: |
+  Your conduits allow Modbus, and plain Modbus is all or nothing. The MES
+  downloads recipes (function codes 6 and 16) and reads production, but has
+  no reason to start or stop anything (5 and 15). The HMI only needs to
+  read the CCP controller. Its settings belong to the food safety plan and
+  are changed at the controller, under change control.
+
+  Reads are function codes 1, 2, 3, 4 and 43. Writes are 5, 6, 15 and 16.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 2
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${mes}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${mes} to ${plc} modbus
+  - fw allow ops-control from ${mes} to ${meter} modbus
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from ${mes} to ${sis} modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from ${hmi} to ${sis} modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${mes} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+tasks:
+  - "See the problem: `test ${hmi} ${sis} modbus fc 5`. Function code 5 writes a coil, such as the CCP bypass."
+  - Limit the MES to function codes 3, 4, 6 and 16 towards ${plc}, to 4 towards ${meter}, and to 2 and 4 towards ${sis}.
+  - Limit ${hmi} to reads on ${sis}.
+  - "Prove it: from the MES, try `modbus write ${plc} coil ${plc:pump.run} 0`. It should time out. Then find it in `fw log`."
+checks:
+  - name: The HMI cannot bypass the CCP controller
+    flow: { from: "${hmi}", to: "${sis}", service: modbus, fc: 5, expect: blocked }
+  - name: The MES cannot change the divert setting
+    flow: { from: "${mes}", to: "${sis}", service: modbus, fc: 6, expect: blocked }
+  - name: The MES cannot stop the pump
+    flow: { from: "${mes}", to: "${plc}", service: modbus, fc: 5, expect: blocked }
+  - name: The MES still downloads recipes
+    required: mes-plc
+  - name: The MES still records the pasteurisation temperatures
+    required: mes-ccp
+  - name: The MES still counts bottles
+    required: mes-qc
+  - name: The HMI still shows the CCP controller
+    required: hmi-ccp
+  - name: No host can write to the safety system
+    risk: sis-read-only
+  - name: You tried to stop the pump from the MES and the firewall blocked it
+    command: fw log
+    outputMatches: '${mes}\s+${plc}\s+modbus fc (5|15)'
+hints:
+  - "`fw list ops-control` shows two rules. Delete both, then add `... to ${plc} modbus fc 3,4,6,16` and `... to ${meter} modbus fc 4`."
+  - "On ops-safety use `fc 2,4`. On control-safety use `fc read`."
+  - "`ssh ${mes} modbus write ${plc} coil ${plc:pump.run} 0` should time out, and `fw log` shows why."
+solution:
+  - fw delete ops-control 1
+  - fw delete ops-control 1
+  - fw allow ops-control from ${mes} to ${plc} modbus fc 3,4,6,16
+  - fw allow ops-control from ${mes} to ${meter} modbus fc 4
+  - fw delete ops-safety 1
+  - fw allow ops-safety from ${mes} to ${sis} modbus fc 2,4
+  - fw delete control-safety 1
+  - fw allow control-safety from ${hmi} to ${sis} modbus fc read
+  - "ssh ${mes} modbus write ${plc} coil ${plc:pump.run} 0   # times out, as it should"
+learned: |
+  A Modbus filter sees function codes, not registers. The MES can still
+  write any holding register on the line controller, the pasteurisation
+  setpoint included, because recipe downloads use the same function codes.
+  That is the reason the CCP controller is independent and read-only: it
+  catches what the filter cannot.
+refs:
+  - IEC 62443-3-3 SR 5.2 (zone boundary protection)
+  - MITRE ATT&CK for ICS T0837 (loss of protection)

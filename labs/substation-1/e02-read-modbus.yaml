@@ -1,0 +1,48 @@
+id: e02-read-modbus
+site: substation-1
+title: Read the substation over Modbus
+level: beginner
+minutes: 10
+topic: Modbus basics
+intro: |
+  The HMI polls the RTU ${plc} every two seconds. Breaker positions are
+  coils (function code 1), alarms are discrete inputs, and measurements sit
+  in input registers: the bus voltage in tenths of a kV, the frequency in
+  hundredths of a Hz. Settings such as the load shedding frequency sit in
+  holding registers.
+
+  In this lab you read the station the same way the HMI does.
+tasks:
+  - "Read the RTU's register map from the vendor manual: `modbus map ${plc}`. This sends no traffic."
+  - "Log in to the HMI: `ssh ${hmi}`."
+  - "Read the breaker positions, coils 0 to 6: `modbus read ${plc} coil 0 7`."
+  - Read the bus voltage (input register ${plc:voltage.bus}) and the load served (input register ${plc:load.served}).
+  - Read the load shedding setting, holding register ${plc:setpoint.shed_freq}.
+  - Type `exit`, and write the load shedding frequency in Hz into ufls.txt.
+checks:
+  - name: The breaker positions were read from ${hmi} (function code 1)
+    command: flows --mine
+    outputMatches: '${hmi}\s+${plc}\s+modbus\s+\S*\b1\b'
+  - name: The setting was read from ${hmi} (function code 3)
+    command: flows --mine
+    outputMatches: '${hmi}\s+${plc}\s+modbus\s+\S*\b3\b'
+  - name: ufls.txt holds the load shedding frequency in Hz
+    file: { path: ufls.txt, matches: '^\s*${param.shedFrequency}0?\s*(Hz)?\s*$' }
+hints:
+  - "`modbus read ${plc} coil 0 7` reads seven coils from address 0. 1 means closed."
+  - "A raw value of ${param.shedFrequency*100} in hundredths of a Hz is ${param.shedFrequency} Hz. Write it with `echo ${param.shedFrequency} > ufls.txt`."
+solution:
+  - ssh ${hmi} modbus read ${plc} coil 0 7
+  - ssh ${hmi} modbus read ${plc} ir ${plc:voltage.bus}
+  - ssh ${hmi} modbus read ${plc} ir ${plc:load.served}
+  - ssh ${hmi} modbus read ${plc} hr ${plc:setpoint.shed_freq}
+  - echo ${param.shedFrequency} > ufls.txt
+learned: |
+  Under-frequency load shedding is the grid's last line of defence: when
+  generation is lost and the frequency falls, substations drop load in
+  stages to save the rest of the system. The setting that decides when is
+  one holding register, readable, and writable, by any host that reaches the
+  RTU.
+refs:
+  - Modbus Application Protocol Specification v1.1b3
+  - IEEE C37.117 (under-frequency load shedding)

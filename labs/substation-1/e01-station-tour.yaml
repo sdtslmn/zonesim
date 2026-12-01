@@ -1,0 +1,44 @@
+id: e01-station-tour
+site: substation-1
+title: Get to know the substation
+level: beginner
+minutes: 8
+topic: Asset inventory
+intro: |
+  You have just joined ${site.name} as its OT security engineer. Two
+  132 kV lines feed two transformers, and three 33 kV feeders supply an
+  industrial park, thousands of homes, and a hospital with the water pumping
+  station. The regional control centre runs the substation across the
+  utility WAN. Before you change anything, find out what is there.
+
+  You are on the console, an out-of-band management station. To act from a
+  host, log in to it with ssh, or run one command there with
+  `ssh HOST COMMAND`.
+tasks:
+  - Run `hosts`. Which three hosts are controllers? Which host is the control centre, and which zone is it in?
+  - Run `plant` and `hmi` to see the breakers, the load, the transformers and what the substation HMI shows.
+  - "Ask the RTU for its vendor, model and firmware from the engineering workstation: `ssh ${ews} modbus info ${plc}`."
+  - Write the RTU's firmware version into firmware.txt.
+  - Write the IP address of the protection relay ${sis} into relay-ip.txt.
+checks:
+  - name: firmware.txt holds the RTU's firmware version
+    file: { path: firmware.txt, matches: '${plc.firmware}' }
+  - name: relay-ip.txt holds the IP address of ${sis}
+    file: { path: relay-ip.txt, matches: '${sis.ip}' }
+hints:
+  - "`hosts -o wide` adds each host's role. The control centre has role control-centre."
+  - "`modbus info ${plc}` reads the device identification (function code 43). Look for MajorMinorRevision."
+  - "`echo ${plc.firmware} > firmware.txt` writes a file, `cat firmware.txt` shows it."
+solution:
+  - ssh ${ews} modbus info ${plc}
+  - echo ${plc.firmware} > firmware.txt
+  - echo ${sis.ip} > relay-ip.txt
+learned: |
+  A substation is controlled from two places: the regional control centre
+  across the WAN and the local HMI. The RTU operates the breakers; the
+  protection relay is the safety function that clears faults in a fraction
+  of a second. Real stations usually speak IEC 61850 and DNP3 or IEC 104;
+  ZoneSim uses Modbus, and the security lessons carry over.
+refs:
+  - IEC 62443-2-1 (asset inventory)
+  - IEC 62351 (security for power system communications)

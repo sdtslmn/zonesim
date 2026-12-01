@@ -1,0 +1,76 @@
+id: r06-conduits
+site: desalination-1
+title: Connect the zones with conduits
+level: intermediate
+minutes: 15
+topic: Conduits
+intro: |
+  The zones are in place and the plant is half blind: the historian records
+  nothing, the HMI has lost the safety trip, and the water authority's
+  reports are empty. Add conduits with firewall rules for exactly the flows
+  the plant needs. A new conduit denies everything.
+
+  `plant` and `report` list each blocked flow and the reason.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+tasks:
+  - Run `plant` to see which data flows are blocked.
+  - "Create a conduit for each pair of zones that must talk, for example `conduit create ops-control operations control`."
+  - "Add an allow rule for each flow, for example `fw allow ops-control from ${historian} to ${plc} modbus`."
+  - Bring back every data flow except the plant builder's remote login (that is lab R08). The water authority reads ${report-server} from the internet.
+  - Keep the office away from the controllers. ${office} must not reach ${plc} or ${historian}.
+checks:
+  - name: The historian reads ${plc}
+    required: historian-plc
+  - name: The historian reads the analyser
+    required: historian-analyser
+  - name: The historian reads the safety trip
+    required: historian-sis
+  - name: The HMI shows the safety trip
+    required: hmi-sis
+  - name: The historian copies data to ${report-server}
+    required: historian-replica
+  - name: The water authority reads its reports
+    required: authority-reports
+  - name: Office reports work from ${report-server}
+    required: office-reports
+  - name: ${office} cannot reach ${plc}
+    flow: { from: "${office}", to: "${plc}", service: modbus, expect: blocked }
+  - name: ${office} cannot reach ${historian}
+    flow: { from: "${office}", to: "${historian}", service: https, expect: blocked }
+hints:
+  - "The historian talks to three zones: control (${plc} and ${meter}), safety (${sis}) and dmz (${report-server}). The HMI talks to safety."
+  - "The water authority is in ${vendor.zone}: `conduit create inet-dmz ${vendor.zone} dmz`, then `fw allow inet-dmz from ${customer} to ${report-server} https`."
+  - "Office reports: ${office} reads ${report-server}, so connect enterprise to dmz, never enterprise to operations."
+solution:
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus
+  - fw allow ops-control from ${historian} to ${meter} modbus
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from ${historian} to ${sis} modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from ${hmi} to ${sis} modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - conduit create inet-dmz ${vendor.zone} dmz
+  - fw allow inet-dmz from ${customer} to ${report-server} https
+learned: |
+  Every conduit now carries named flows from named hosts. But the historian
+  may send any Modbus request to the controller and the analyser, and the
+  HMI may send any request to the safety trip, including the coil that
+  bypasses it. The next lab narrows that with function code filtering.
+refs:
+  - IEC 62443-3-2 ZCR 3 (partition into zones and conduits)
+  - IEC 62443-3-3 SR 5.2 RE 1 (deny by default, allow by exception)

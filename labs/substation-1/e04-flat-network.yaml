@@ -1,0 +1,48 @@
+id: e04-flat-network
+site: substation-1
+title: Switching off the hospital from the office
+level: beginner
+minutes: 12
+topic: Attack and detection
+intro: |
+  The substation office PC ${office} sits on the same flat network as the
+  RTU. Play an attacker on it: find the controllers, then open feeder
+  ${tag.f3}, which supplies the ${tag.f3name}. The hospital goes to its
+  generators and the water pumps stop.
+
+  Watch what happens, then put it right. This is a simulated substation, so
+  go ahead.
+tasks:
+  - "From ${office}, find the controllers: `ssh ${office} nmap ${plc.net}`."
+  - From ${office}, open the breaker of ${tag.f3} by writing 0 to ${plc} coil ${plc:cb.f3}.
+  - Run `plant`. The feeder is off and the load served has dropped.
+  - On the console, run `alerts` and open the alert about the write with `alerts show ID`.
+  - From ${hmi}, close the breaker again (coil ${plc:cb.f3} = 1), then `wait 10`.
+  - Acknowledge the alerts once you have read them.
+checks:
+  - name: The IDS noticed the scan from ${office}
+    alert: { title: Network scan, src: "${office}" }
+  - name: ${tag.f3} is on again
+    state: { path: plant.f3Live, equals: true }
+  - name: Every feeder is on
+    state: { path: plant.feedersLive, equals: 3 }
+  - name: The alert for ${office}'s write is acknowledged
+    alert: { title: Unauthorized Modbus write, src: "${office}", acked: true }
+hints:
+  - "`ssh ${office} modbus write ${plc} coil ${plc:cb.f3} 0` opens the breaker."
+  - "`ssh ${hmi} modbus write ${plc} coil ${plc:cb.f3} 1` closes it again."
+  - "`alerts ack all` acknowledges every alert."
+solution:
+  - ssh ${office} nmap ${plc.net}
+  - ssh ${office} modbus write ${plc} coil ${plc:cb.f3} 0
+  - ssh ${hmi} modbus write ${plc} coil ${plc:cb.f3} 1
+  - wait 10
+  - alerts ack all
+learned: |
+  This is how the attacks on Ukraine's grid in 2015 and 2016 cut power: by
+  opening breakers through the operators' own control systems. One Modbus
+  write from an office PC did the same here. The IDS saw it; preventing it
+  takes zones and conduits.
+refs:
+  - MITRE ATT&CK for ICS T0855 (unauthorized command message)
+  - E-ISAC and SANS analysis of the 2015 Ukrainian grid attack

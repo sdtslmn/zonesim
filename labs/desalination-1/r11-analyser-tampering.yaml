@@ -1,0 +1,67 @@
+id: r11-analyser-tampering
+site: desalination-1
+title: The analyser says the water is fine
+level: scenario
+minutes: 15
+topic: Monitoring
+intro: |
+  Tuesday, 10:15. The plant chemist's lab sample shows the permeate well
+  above the ${param.condLimit} µS/cm limit, but the analyser ${meter} and the
+  HMI show about half that, so the controller keeps sending the water to the
+  ${tag.city}. The pressure is higher than usual. The network is still flat.
+
+  Work like a SOC analyst: use the OT monitor or the terminal to find out
+  what changed and who changed it. Stop the off-spec water first, then
+  restore the analyser and contain the source.
+setup:
+  - ssh ${historian} modbus write ${meter} hr ${meter:cal.span} 50
+  - ssh ${historian} modbus write ${plc} hr ${plc:setpoint.recovery} 520
+settle: 120
+tasks:
+  - Run `plant`. Compare the lab sample with what the analyser reads.
+  - Open the Monitor tab (or run `alerts` and `ids links --new`). Which host wrote to the analyser and the controller? Write its name into source.txt.
+  - "Stop the off-spec water: from ${hmi}, set the recovery back to ${param.recovery} % (${plc} holding register ${plc:setpoint.recovery} = ${param.recovery*10})."
+  - "Restore the analyser's calibration span to 100 % from the engineering workstation: ${meter} holding register ${meter:cal.span}."
+  - "Contain it: the historian may only read the controllers. Put ${historian} in a zone of its own and connect it with read-only rules, so every data flow keeps working."
+  - Acknowledge the alerts once they are handled.
+checks:
+  - name: source.txt names the host that made the writes
+    file: { path: source.txt, matches: '${historian}|${historian.ip}' }
+  - name: The recovery setpoint is back to ${param.recovery} %
+    register: { host: "${plc}", signal: setpoint.recovery, equals: "${param.recovery*10}" }
+  - name: The analyser's span is back to 100 %
+    register: { host: "${meter}", signal: cal.span, equals: 100 }
+  - name: No off-spec water goes to the city
+    state: { path: plant.offSpecForward, equals: false }
+  - name: The historian can only read
+    risk: historian-read-only
+  - name: Every plant data flow still works
+    required: all
+  - name: The alert for the write to the analyser is acknowledged
+    alert: { title: Unauthorized Modbus write, src: "${historian}", acked: true }
+hints:
+  - "The Monitor tab's Alerts list shows an Unauthorized Modbus write and a New function code from the same host. `plant` shows the lab sample next to the analyser reading."
+  - "`ssh ${ews} modbus write ${meter} hr ${meter:cal.span} 100` restores the span. Only the engineering workstation is expected to write to the analyser."
+  - "`zone create operations --sl 2`, `zone add operations ${historian}`, `conduit create ops-site operations ${plc.zone}`, then read-only rules: fc 3,4 to ${plc} and ${meter}, fc 2,4 to ${sis}, and https to ${report-server}."
+solution:
+  - echo ${historian} > source.txt
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.recovery} ${param.recovery*10}
+  - ssh ${ews} modbus write ${meter} hr ${meter:cal.span} 100
+  - zone create operations --sl 2
+  - zone add operations ${historian}
+  - conduit create ops-site operations ${plc.zone}
+  - fw allow ops-site from ${historian} to ${plc} modbus fc 3,4
+  - fw allow ops-site from ${historian} to ${meter} modbus fc 3,4
+  - fw allow ops-site from ${historian} to ${sis} modbus fc 2,4
+  - fw allow ops-site from ${historian} to ${report-server} https
+  - alerts ack all
+learned: |
+  Two quiet writes did the damage: one asked for more water than the
+  membranes can make in spec, the other told the analyser to read half the
+  real value, so the controller saw nothing wrong. Nobody switched anything
+  off. Only an independent check, here the chemist's sample and the IDS
+  alerts on writes the plant never normally sees, showed the truth.
+refs:
+  - MITRE ATT&CK for ICS T0856 (spoof reporting message)
+  - MITRE ATT&CK for ICS T0836 (modify parameter)
+  - WHO Guidelines for drinking-water quality

@@ -1,0 +1,44 @@
+id: f01-line-tour
+site: food-beverage-1
+title: Get to know the juice line
+level: beginner
+minutes: 8
+topic: Asset inventory
+intro: |
+  You have just joined ${site.name} as its OT security engineer. The line
+  mixes ${tag.product}, pasteurises it, and fills ${param.fillerSpeed}
+  bottles a minute. The pasteuriser is the critical control point (CCP) of
+  the food safety plan: every drop must reach ${param.legalMin} °C, and a
+  separate CCP controller makes sure it does. Before you change anything,
+  find out what is there.
+
+  You are on the console, an out-of-band management station. To act from a
+  host, log in to it with ssh, or run one command there with
+  `ssh HOST COMMAND`.
+tasks:
+  - Run `hosts`. Which three hosts are controllers? Which host keeps the recipes and batch records?
+  - Run `plant` and `hmi` to see the pasteuriser, the diversion valve, the filler and what the line HMI shows.
+  - "Ask the line controller for its vendor, model and firmware from the engineering workstation: `ssh ${ews} modbus info ${plc}`."
+  - Write the line controller's firmware version into firmware.txt.
+  - Write the IP address of the CCP controller ${sis} into ccp-ip.txt.
+checks:
+  - name: firmware.txt holds the line controller's firmware version
+    file: { path: firmware.txt, matches: '${plc.firmware}' }
+  - name: ccp-ip.txt holds the IP address of ${sis}
+    file: { path: ccp-ip.txt, matches: '${sis.ip}' }
+hints:
+  - "`hosts -o wide` adds each host's role. The MES has role mes."
+  - "`modbus info ${plc}` reads the device identification (function code 43). Look for MajorMinorRevision."
+  - "`echo ${plc.firmware} > firmware.txt` writes a file, `cat firmware.txt` shows it."
+solution:
+  - ssh ${ews} modbus info ${plc}
+  - echo ${plc.firmware} > firmware.txt
+  - echo ${sis.ip} > ccp-ip.txt
+learned: |
+  In a food plant the safety function protects the consumer, not the
+  machine. The CCP controller is independent of the line controller: its own
+  sensor, its own logic, its own valve. If the line controller is wrong, or
+  attacked, the CCP controller still keeps unsafe juice out of the bottles.
+refs:
+  - IEC 62443-2-1 (asset inventory)
+  - Codex Alimentarius CXC 1-1969 (HACCP and critical control points)

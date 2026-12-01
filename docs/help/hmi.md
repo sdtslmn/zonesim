@@ -1,6 +1,6 @@
 # The HMI screen
 
-The **HMI** tab is the operator screen of the plant's HMI host (`hmi-01` at Water Treatment Plant 1, `hmi-1` at Gas Compressor Station 1, `bms-01` at Data Centre 1, `occ-scada` at the Metro Line 1 OCC). Pick the **Operator** job and it opens by itself.
+The **HMI** tab is the operator screen of the plant's HMI host (`hmi-01` at Water Treatment Plant 1, `hmi-1` at Gas Compressor Station 1, `bms-01` at Data Centre 1, `occ-scada` at the Metro Line 1 OCC, `hmi-01` at Desalination Plant 1, Electrical Substation 1 and Food and Beverage Line 1). Pick the **Operator** job and it opens by itself.
 
 It works the way a real HMI does:
 
@@ -34,7 +34,7 @@ Click a piece of equipment (or tab to it and press Enter) to open its **faceplat
 - **Confirmations**: commands that can hurt the plant (stopping chlorine dosing, stopping the chilled water pumps, putting anti-surge control in manual, opening the metro feeder breaker) ask first.
 - **Several controllers**: the HMI writes to its own controller, and to other controllers it polls where the IDS baseline lists it as a normal writer. The metro OCC, for example, runs both the traction power and the tunnel fans.
 - **A backup control centre**: on the metro, `takeover start` loses the OCC, and the screen moves to `bocc-scada` at the BOCC. It shows BOCC IN CONTROL, and it stays stale until the BOCC's firewall rules are switched on.
-- **Safety systems are read-only**: the SIS at Water Treatment Plant 1, the ESD at Gas Compressor Station 1, the fire panel at Data Centre 1 and the emergency trip system on Metro Line 1 appear on the HMI, but it cannot change them.
+- **Safety systems are read-only**: the SIS at Water Treatment Plant 1, the ESD at Gas Compressor Station 1, the fire panel at Data Centre 1 the emergency trip system on Metro Line 1, the high-pressure trip at Desalination Plant 1, the protection relay at Electrical Substation 1 and the CCP controller on Food and Beverage Line 1 appear on the HMI, but it cannot change them.
 
 After each command the faceplate shows the result: **Done** with the Modbus write it sent (for example `fc 6 hr 1 (LSP_STOP) = 750`), or **No response from plc-1** with the reason from the firewall, or the Modbus exception the controller returned.
 

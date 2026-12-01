@@ -1,0 +1,71 @@
+id: f06-conduits
+site: food-beverage-1
+title: Connect the zones with conduits
+level: intermediate
+minutes: 15
+topic: Conduits
+intro: |
+  The zones are in place and the MES is cut off: no recipes go to the line,
+  no batch records come back, and the HMI cannot see the CCP controller.
+  Add conduits with firewall rules for exactly the flows the line needs. A
+  new conduit denies everything.
+
+  `plant` and `report` list each blocked flow and the reason.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 2
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${mes}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+tasks:
+  - Run `plant` to see which data flows are blocked.
+  - "Create a conduit for each pair of zones that must talk, for example `conduit create ops-control operations control`."
+  - "Add an allow rule for each flow, for example `fw allow ops-control from ${mes} to ${plc} modbus`."
+  - Bring back every data flow except the filler maker's remote login (that is lab F08).
+  - Keep the office away from the line. ${office} must not reach ${plc} or ${mes}.
+checks:
+  - name: The MES sends recipes and reads production
+    required: mes-plc
+  - name: The MES records the pasteurisation temperatures
+    required: mes-ccp
+  - name: The MES counts good and rejected bottles
+    required: mes-qc
+  - name: The HMI shows the CCP controller
+    required: hmi-ccp
+  - name: The MES copies data to ${report-server}
+    required: mes-reports
+  - name: Office reports work from ${report-server}
+    required: office-reports
+  - name: ${office} cannot reach ${plc}
+    flow: { from: "${office}", to: "${plc}", service: modbus, expect: blocked }
+  - name: ${office} cannot reach ${mes}
+    flow: { from: "${office}", to: "${mes}", service: https, expect: blocked }
+hints:
+  - "The MES talks to three zones: control (${plc} and ${meter}), safety (${sis}) and dmz (${report-server}). The HMI talks to safety."
+  - "Flows inside the control zone, such as ${hmi} to ${plc}, need no conduit."
+  - "Office reports: ${office} reads ${report-server}, so connect enterprise to dmz, never enterprise to operations."
+solution:
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${mes} to ${plc} modbus
+  - fw allow ops-control from ${mes} to ${meter} modbus
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from ${mes} to ${sis} modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from ${hmi} to ${sis} modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${mes} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+learned: |
+  Every conduit now carries named flows from named hosts. But the MES may
+  still stop the pump, and the HMI and the MES may still write to the CCP
+  controller, including the bypass. The next lab narrows that.
+refs:
+  - IEC 62443-3-2 ZCR 3 (partition into zones and conduits)
+  - IEC 62443-3-3 SR 5.2 RE 1 (deny by default, allow by exception)

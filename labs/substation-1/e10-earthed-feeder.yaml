@@ -1,0 +1,97 @@
+id: e10-earthed-feeder
+site: substation-1
+title: Someone tried to close onto an earthed feeder
+level: scenario
+minutes: 15
+topic: Incident response
+intro: |
+  14:20. A crew is working on feeder ${tag.f2}: its breaker is open and its
+  earth switch closed, under a permit to work. The HMI shows the protection
+  relay ${sis} BLOCKED, its pickup raised far above the fault current, and
+  an alarm that the RTU's interlock refused to close ${tag.f2} onto its earth
+  switch. Someone is inside the control zone, and only the interlock stood
+  between the crew and a bolted fault nothing would clear.
+
+  Put the protection back first. Then find the source and lock the
+  protection zone down.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create protection --sl 3
+  - zone set ${control-centre.zone} --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add protection ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus fc read
+  - fw allow ops-control from ${historian} to ${meter} modbus fc 3,4
+  - conduit create ops-prot operations protection
+  - fw allow ops-prot from ${historian} to ${sis} modbus
+  - conduit create control-prot control protection
+  - fw allow control-prot from control to protection modbus
+  - conduit create wan-control ${control-centre.zone} control
+  - fw allow wan-control from ${control-centre} to ${plc} modbus fc 1,2,3,4,5,6
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - ssh ${hmi} modbus write ${plc} coil ${plc:cb.f2} 0
+  - ssh ${hmi} modbus write ${plc} coil ${plc:es.f2} 1
+  - ssh ${ews} modbus write ${sis} coil ${sis:prot.block} 1
+  - ssh ${ews} modbus write ${sis} hr ${sis:prot.pickup} 20000
+  - ssh ${ews} modbus write ${plc} coil ${plc:cb.f2} 1
+settle: 5
+tasks:
+  - Run `plant`. Check that ${tag.f2} is still open and earthed, and that the interlock is on.
+  - From ${hmi}, unblock the protection (${sis} coil ${sis:prot.block} = 0). Today that still works from the control zone, which is exactly the problem.
+  - Restore the pickup to ${param.pickup} A (${sis} holding register ${sis:prot.pickup}).
+  - Find which host made the writes and write its name into source.txt.
+  - "Lock down the protection zone: ${hmi}, ${ews} and ${historian} may only read ${sis}, and no host may write to it."
+  - Run `report` and check that "No host can write to the safety system" passes.
+checks:
+  - name: The crew is still protected (${tag.f2} open and earthed)
+    state: { path: plant.earthF2, equals: true }
+  - name: The ${tag.f2} breaker is open
+    state: { path: plant.breakerF2, equals: false }
+  - name: The interlock is on
+    state: { path: plant.interlockEnabled, equals: true }
+  - name: The protection is in service
+    state: { path: plant.protectionBlocked, equals: false }
+  - name: The pickup is back to ${param.pickup} A
+    register: { host: "${sis}", signal: prot.pickup, equals: "${param.pickup}" }
+  - name: source.txt names the host that made the writes
+    file: { path: source.txt, matches: '${ews}|${ews.ip}' }
+  - name: No host can write to the safety system
+    risk: sis-read-only
+  - name: The HMI still shows the protection
+    required: hmi-prot
+  - name: Engineers still read the relay settings
+    required: ews-prot
+hints:
+  - "`ssh ${hmi} modbus write ${sis} coil ${sis:prot.block} 0`, then `ssh ${hmi} modbus write ${sis} hr ${sis:prot.pickup} ${param.pickup}`."
+  - "`alerts` shows who wrote to ${sis}. The close command to ${plc} came from a host the IDS trusts."
+  - "Rule 1 on control-prot lets the whole control zone send anything to the protection zone. Replace it with read-only rules for ${hmi} and ${ews}, and narrow the historian's rule on ops-prot to fc 2,4."
+solution:
+  - ssh ${hmi} modbus write ${sis} coil ${sis:prot.block} 0
+  - ssh ${hmi} modbus write ${sis} hr ${sis:prot.pickup} ${param.pickup}
+  - echo ${ews} > source.txt
+  - fw delete control-prot 1
+  - fw allow control-prot from ${hmi} to ${sis} modbus fc read
+  - fw allow control-prot from ${ews} to ${sis} modbus fc read
+  - fw delete ops-prot 1
+  - fw allow ops-prot from ${historian} to ${sis} modbus fc 2,4
+learned: |
+  Three layers protect a crew on an earthed feeder: the permit, the RTU's
+  interlock, and the protection relay that clears a fault if all else fails.
+  The attacker removed the last layer over the network and only the
+  interlock was left. Keep protection relays read-only from the network,
+  wherever the network starts, and treat any write to one as an incident.
+refs:
+  - IEC 62443-3-3 SR 5.2 (zone boundary protection)
+  - MITRE ATT&CK for ICS T0837 (loss of protection)
+  - MITRE ATT&CK for ICS T0880 (loss of safety)

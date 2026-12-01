@@ -1,0 +1,87 @@
+id: r07-modbus-dpi
+site: desalination-1
+title: Make the historian and the HMI read-only where they should be
+level: intermediate
+minutes: 12
+topic: Deep packet inspection
+intro: |
+  Your conduits allow Modbus, and plain Modbus is all or nothing. The
+  historian only needs to read. The HMI runs the RO train inside its own
+  zone, but on the safety trip it only needs to watch. A write to the
+  safety trip can bypass it, or change its setting.
+
+  Reads are function codes 1, 2, 3, 4 and 43. Writes are 5, 6, 15 and 16.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus
+  - fw allow ops-control from ${historian} to ${meter} modbus
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from ${historian} to ${sis} modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from ${hmi} to ${sis} modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - conduit create inet-dmz ${vendor.zone} dmz
+  - fw allow inet-dmz from ${customer} to ${report-server} https
+tasks:
+  - "See the problem: `test ${hmi} ${sis} modbus fc 5`. Function code 5 writes a coil, such as the bypass."
+  - Limit the historian to function codes 3 and 4 towards ${plc} and ${meter}, and 2 and 4 towards ${sis}.
+  - Limit ${hmi} to reads on ${sis}.
+  - "Prove it: from the historian, try `modbus write ${plc} hr ${plc:setpoint.recovery} 600`. It should time out. Then find it in `fw log`."
+checks:
+  - name: The HMI cannot write to the safety trip
+    flow: { from: "${hmi}", to: "${sis}", service: modbus, fc: 5, expect: blocked }
+  - name: The historian cannot write to ${plc}
+    flow: { from: "${historian}", to: "${plc}", service: modbus, fc: 6, expect: blocked }
+  - name: The historian cannot write to the analyser
+    flow: { from: "${historian}", to: "${meter}", service: modbus, fc: 6, expect: blocked }
+  - name: The historian still reads ${plc}
+    required: historian-plc
+  - name: The historian still reads the analyser
+    required: historian-analyser
+  - name: The historian still reads the safety trip
+    required: historian-sis
+  - name: The HMI still shows the safety trip
+    required: hmi-sis
+  - name: No host can write to the safety system
+    risk: sis-read-only
+  - name: The historian can only read
+    risk: historian-read-only
+  - name: You tried a write from the historian and the firewall blocked it
+    command: fw log
+    outputMatches: '${historian}\s+${plc}\s+modbus fc (5|6|15|16)'
+hints:
+  - "`fw list ops-control` shows two rules. Delete both with `fw delete ops-control 1` twice, then add `... modbus fc 3,4` rules for ${plc} and ${meter}."
+  - "On ops-safety use `fc 2,4`. On control-safety use `fc read`, shorthand for 1,2,3,4,43."
+  - "`ssh ${historian} modbus write ${plc} hr ${plc:setpoint.recovery} 600` should time out, and `fw log` shows why."
+solution:
+  - fw delete ops-control 1
+  - fw delete ops-control 1
+  - fw allow ops-control from ${historian} to ${plc} modbus fc 3,4
+  - fw allow ops-control from ${historian} to ${meter} modbus fc 3,4
+  - fw delete ops-safety 1
+  - fw allow ops-safety from ${historian} to ${sis} modbus fc 2,4
+  - fw delete control-safety 1
+  - fw allow control-safety from ${hmi} to ${sis} modbus fc read
+  - "ssh ${historian} modbus write ${plc} hr ${plc:setpoint.recovery} 600   # times out, as it should"
+learned: |
+  The historian is the most connected host in most plants, which makes it a
+  favourite stepping stone. With read-only rules a compromised historian can
+  watch the plant but not change a setpoint or the analyser's calibration.
+  The safety trip answers reads only, from anywhere.
+refs:
+  - IEC 62443-3-3 SR 5.2 (zone boundary protection)
+  - IEC 61511 (safety instrumented systems)

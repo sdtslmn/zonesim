@@ -5,7 +5,8 @@ your browser, with controllers, a safety system, an HMI, a historian and an
 office network, and a live process behind them. You segment it into zones
 and conduits, filter Modbus, and handle alerts, and the labs check your work.
 
-There are four plants, each with its own labs:
+There are seven plants, each with its own labs. They are named by type and
+number, so your own copy can be Water Treatment Plant 2 or Substation 4.
 
 - **Water Treatment Plant 1**: a tank, pumps, chlorine dosing and a
   safety trip on high level.
@@ -19,6 +20,15 @@ There are four plants, each with its own labs:
   that protects track crews, all run from an operations control centre
   (OCC) over the backbone, with a backup OCC that stays passive until the
   OCC is lost.
+- **Desalination Plant 1**: seawater reverse osmosis, with a high-pressure
+  pump, membranes, a safety trip, and an analyser that diverts salty water
+  away from the city.
+- **Electrical Substation 1**: two 132 kV lines and transformers feeding
+  three 33 kV feeders, a protection relay, an earth switch interlock and
+  under-frequency load shedding, run from a regional control centre.
+- **Food and Beverage Line 1**: a juice line with a pasteuriser, a CCP
+  controller that keeps under-pasteurised juice out of the bottles, a
+  filler, and an MES that sends the recipes.
 
 Nothing leaves your browser and nothing real is touched.
 

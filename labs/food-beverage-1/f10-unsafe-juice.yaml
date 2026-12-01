@@ -1,0 +1,91 @@
+id: f10-unsafe-juice
+site: food-beverage-1
+title: Under-pasteurised juice in the bottles
+level: scenario
+minutes: 15
+topic: Incident response
+intro: |
+  10:05. The HMI shows the CCP controller ${sis} BYPASSED, its divert
+  setting lowered, and the pasteuriser running below the legal minimum.
+  Juice that may carry live pathogens is going into bottles, and has been
+  for a minute. Someone is inside the control zone.
+
+  Stop the unsafe juice first. Then hold the batch, find the source, and
+  lock the safety zone down.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 2
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${mes}
+  - zone add control ${hmi} ${ews} ${plc} ${meter}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${mes} to ${plc} modbus fc 3,4,6,16
+  - fw allow ops-control from ${mes} to ${meter} modbus fc 4
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from ${mes} to ${sis} modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from control to safety modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${mes} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - ssh ${ews} modbus write ${sis} coil ${sis:ccp.bypass} 1
+  - ssh ${ews} modbus write ${sis} hr ${sis:ccp.min_temp} 600
+  - ssh ${ews} modbus write ${plc} hr ${plc:setpoint.temp} 680
+settle: 90
+tasks:
+  - Run `plant`. How many bottles have been filled with unsafe juice?
+  - From ${hmi}, take the CCP controller out of bypass (${sis} coil ${sis:ccp.bypass} = 0) and restore its divert setting to ${param.legalMin*10} (holding register ${sis:ccp.min_temp}). Today that still works from the control zone, which is exactly the problem.
+  - Restore the pasteurisation setpoint to ${param.pastTemp*10} from ${hmi}. The juice is diverted until it is hot enough, and that is correct.
+  - Write the number of unsafe bottles into hold.txt, and the name of the host that made the writes into source.txt.
+  - "Lock down the safety zone: the HMI and the MES may only read ${sis}, and no host may write to it."
+  - Run `report` and check that "No host can write to the safety system" passes.
+checks:
+  - name: The CCP controller is out of bypass
+    state: { path: plant.ccpBypassed, equals: false }
+  - name: The divert setting is back to ${param.legalMin} °C
+    register: { host: "${sis}", signal: ccp.min_temp, equals: "${param.legalMin*10}" }
+  - name: The pasteurisation setpoint is back to ${param.pastTemp} °C
+    register: { host: "${plc}", signal: setpoint.temp, equals: "${param.pastTemp*10}" }
+  - name: No unsafe juice goes to the filler
+    state: { path: plant.unsafeForward, equals: false }
+  - name: hold.txt holds the unsafe bottle count
+    file: { path: hold.txt, matches: '^\s*\d+\s*(bottles)?\s*$' }
+  - name: source.txt names the host that made the writes
+    file: { path: source.txt, matches: '${ews}|${ews.ip}' }
+  - name: No host can write to the safety system
+    risk: sis-read-only
+  - name: The HMI still shows the CCP controller
+    required: hmi-ccp
+  - name: The MES still records the pasteurisation temperatures
+    required: mes-ccp
+hints:
+  - "`ssh ${hmi} modbus write ${sis} coil ${sis:ccp.bypass} 0`, then `ssh ${hmi} modbus write ${sis} hr ${sis:ccp.min_temp} ${param.legalMin*10}`."
+  - "`alerts` shows who wrote to ${sis}. The setpoint change on ${plc} came from a host the IDS trusts."
+  - "Rule 1 on control-safety lets the whole control zone send anything to the safety zone. Replace it with a read-only rule for ${hmi}, and narrow the MES rule on ops-safety to fc 2,4."
+solution:
+  - ssh ${hmi} modbus write ${sis} coil ${sis:ccp.bypass} 0
+  - ssh ${hmi} modbus write ${sis} hr ${sis:ccp.min_temp} ${param.legalMin*10}
+  - ssh ${hmi} modbus write ${plc} hr ${plc:setpoint.temp} ${param.pastTemp*10}
+  - echo 400 > hold.txt
+  - echo ${ews} > source.txt
+  - fw delete control-safety 1
+  - fw allow control-safety from ${hmi} to ${sis} modbus fc read
+  - fw delete ops-safety 1
+  - fw allow ops-safety from ${mes} to ${sis} modbus fc 2,4
+learned: |
+  The attacker had to defeat two layers: the line controller's setpoint and
+  the independent CCP controller. With the CCP controller writable from the
+  control zone, one compromised workstation was enough for both. Keep the
+  CCP controller read-only from the network, and treat any write to it as a
+  food safety incident as well as a security one.
+refs:
+  - IEC 62443-3-3 SR 5.2 (zone boundary protection)
+  - MITRE ATT&CK for ICS T0880 (loss of safety)
+  - FSMA 21 CFR 117 (hazard analysis and risk-based preventive controls)

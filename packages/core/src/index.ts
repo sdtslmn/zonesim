@@ -4,7 +4,7 @@ export { Sensor, fcText, linkText, type SensorMode, type BaselineLink, type Seen
 export { ATTACK_ICS, attackUrl, attackText } from "./attack.js";
 export { FC_NAMES, READ_FCS, WRITE_FCS, EXCEPTIONS, TABLES, TABLE_NAMES, tableFor, type ModbusRequest, type ModbusReply, type PointTable } from "./modbus.js";
 export { Controller } from "./device.js";
-export { PROCESS_MODELS, WaterTank, WATER_TANK, GasCompressor, GAS_COMPRESSOR, DcCooling, DC_COOLING, MetroLine, METRO_LINE, type ProcessModel, type ProcessModelType, type SignalSpec, type ParamSpec, type PlantAlarm, type Readout, type ReadoutState, type TrendSpec } from "./process/index.js";
+export { PROCESS_MODELS, WaterTank, WATER_TANK, GasCompressor, GAS_COMPRESSOR, DcCooling, DC_COOLING, MetroLine, METRO_LINE, DesalRo, DESAL_RO, Substation, SUBSTATION, FoodLine, FOOD_LINE, type ProcessModel, type ProcessModelType, type SignalSpec, type ParamSpec, type PlantAlarm, type Readout, type ReadoutState, type TrendSpec } from "./process/index.js";
 export { Network, SERVICES, SERVICE_NAMES, LEVEL_NAMES, ruleText, endpointText, type Host, type Zone, type Conduit, type Rule, type Endpoint, type Verdict, type ServiceName } from "./network.js";
 export { requiredFlowStatus, riskChecks, RISK_IDS, type FlowStatus, type RiskCheck } from "./checks.js";
 export { withSwitchVendor, SWITCH_DEFAULTS, SWITCH_VENDORS, FIREWALL_VENDORS, type SwitchVendor, type FirewallVendor } from "./site.js";

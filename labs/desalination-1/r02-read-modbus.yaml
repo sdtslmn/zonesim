@@ -1,0 +1,46 @@
+id: r02-read-modbus
+site: desalination-1
+title: Read the RO train over Modbus
+level: beginner
+minutes: 10
+topic: Modbus basics
+intro: |
+  The HMI polls the RO train controller ${plc} over Modbus TCP every two
+  seconds. Pressures sit in input registers in tenths of a bar, so 600 means
+  60.0 bar. Setpoints such as the recovery sit in holding registers.
+
+  In this lab you read the train the same way the HMI does.
+tasks:
+  - "Read the controller's register map from the vendor manual: `modbus map ${plc}`. This sends no traffic."
+  - "Log in to the HMI: `ssh ${hmi}`."
+  - "Read the feed pressure, input register ${plc:pressure.feed}: `modbus read ${plc} ir ${plc:pressure.feed}`. Then the fresh water flow, input register ${plc:flow.permeate}."
+  - Read the product tank level, input register ${plc:level.product}, and the permeate conductivity from the analyser, ${meter} input register ${meter:cond.permeate}.
+  - Read the recovery setpoint, holding register ${plc:setpoint.recovery}.
+  - Type `exit`, and write the recovery setpoint in percent into recovery.txt.
+checks:
+  - name: The setpoint was read from ${hmi} (function code 3)
+    command: flows --mine
+    outputMatches: '${hmi}\s+${plc}\s+modbus\s+\S*\b3\b'
+  - name: The conductivity was read from the analyser
+    command: flows --mine
+    outputMatches: '${hmi}\s+${meter}\s+modbus'
+  - name: recovery.txt holds the recovery setpoint in percent
+    file: { path: recovery.txt, matches: '^\s*${param.recovery}(\.0+)?\s*%?\s*$' }
+hints:
+  - "`modbus read ${meter} ir ${meter:cond.permeate}` reads the conductivity in µS/cm."
+  - "A raw value of ${param.recovery*10} in tenths of a percent is ${param.recovery} %. Write it with `echo ${param.recovery} > recovery.txt`."
+solution:
+  - ssh ${hmi} modbus read ${plc} ir ${plc:pressure.feed}
+  - ssh ${hmi} modbus read ${plc} ir ${plc:flow.permeate}
+  - ssh ${hmi} modbus read ${plc} ir ${plc:level.product}
+  - ssh ${hmi} modbus read ${meter} ir ${meter:cond.permeate}
+  - ssh ${hmi} modbus read ${plc} hr ${plc:setpoint.recovery}
+  - echo ${param.recovery} > recovery.txt
+learned: |
+  Recovery is the share of seawater that comes out as fresh water. At
+  ${param.recovery} % the train turns ${param.feedFlow} m³/h of seawater into
+  ${param.feedFlow*param.recovery/100} m³/h of drinking water. Any host that
+  reaches port 502 reads all of this with no login, and, as the next labs
+  show, can change it.
+refs:
+  - Modbus Application Protocol Specification v1.1b3
