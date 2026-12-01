@@ -25,7 +25,7 @@ export interface TrainerOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Terminal width in columns, for wrapping lab text. */
   columns?: () => number;
-  /** The site to use. Defaults to the built-in Riverside plant. */
+  /** The site to use. Defaults to the built-in Water Treatment Plant 1. */
   site?: Site;
 }
 

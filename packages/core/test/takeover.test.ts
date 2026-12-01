@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Sim, MemoryFS, createShell, builtinSite, loadSiteFile, type IO } from "../src/index.js";
 
 function metro() {
-  const sim = new Sim({ clock: () => 0, site: builtinSite("metro-line") });
+  const sim = new Sim({ clock: () => 0, site: builtinSite("metro-line-1") });
   const shell = createShell(sim, new MemoryFS());
   sim.settle(6);
   const run = async (cmd: string) => {

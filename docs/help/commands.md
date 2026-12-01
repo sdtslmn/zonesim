@@ -1,7 +1,7 @@
 # Commands
 
 Every command has `--help`, for example `fw --help`. Names in capitals are
-what you fill in. Host names below are from the built-in Riverside plant;
+what you fill in. Host names below are from the built-in Water Treatment Plant 1;
 your site may use other names.
 
 ## On the console

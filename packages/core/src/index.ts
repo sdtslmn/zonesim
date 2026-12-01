@@ -10,6 +10,7 @@ export { requiredFlowStatus, riskChecks, RISK_IDS, type FlowStatus, type RiskChe
 export { withSwitchVendor, SWITCH_DEFAULTS, SWITCH_VENDORS, FIREWALL_VENDORS, type SwitchVendor, type FirewallVendor } from "./site.js";
 export { loadSite, unknownFields, parseSiteText, renameInSite, hostByRole, siteCompatible, flowTitle, SITE_SCHEMA, LEVELS, SITE_SERVICES, type Site, type SiteHost, type SiteDevice, type SitePoint, type SiteFlow, type SiteLoadResult } from "./site.js";
 export { BUILTIN_SITE_FILES, SITE_TEMPLATES, DEFAULT_SITE, builtinSite, builtinSiteIds, loadSiteFile, verifySite } from "./sites/index.js";
+export { SITE_ALIASES, resolveSiteId } from "./site-aliases.js";
 export { Shell, tokenize, quote, type IO, type CommandFn, type CmdContext } from "./shell.js";
 export { createShell } from "./create.js";
 export { MemoryFS, type FileSystem } from "./fs.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Sim, MemoryFS, createShell, builtinSite, type IO } from "../src/index.js";
 
-function plant(site = "riverside-water") {
+function plant(site = "water-treatment-1") {
   const sim = new Sim({ clock: () => 0, site: builtinSite(site) });
   const shell = createShell(sim, new MemoryFS());
   sim.settle(6);
@@ -105,7 +105,7 @@ describe("IDS sensor", () => {
   });
 
   it("shows sensor, links and assets in the terminal", async () => {
-    const { run } = plant("metro-line");
+    const { run } = plant("metro-line-1");
     expect((await run("ids")).out).toContain("Mode:      protecting");
     expect((await run("assets")).out).toMatch(/tps-1\s+172\.21\.10\.10\s+controller\s+Voltline Traction VT-PCS 500\s+3\.2\.0/);
     expect((await run("assets ets-1")).out).toContain("not seen yet");

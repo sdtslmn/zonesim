@@ -28,7 +28,7 @@
     },
     "extends": {
       "type": "string",
-      "description": "A built-in site to start from, e.g. riverside-water. Anything you leave out comes from it."
+      "description": "A built-in site to start from, e.g. water-treatment-1. Anything you leave out comes from it."
     },
     "rename": {
       "type": "object",
@@ -116,7 +116,7 @@
             },
             "line": {
               "type": "string",
-              "default": "Meridian Line"
+              "default": "Line 1"
             },
             "substation": {
               "type": "string",

@@ -252,18 +252,18 @@ const state = {
 if (!JOB_IDS.includes(state.job)) state.job = "network";
 
 const PLANT_KIND: Record<string, string> = {
-  "riverside-water": "drinking water",
-  "gas-compressor-station": "gas pipeline",
-  "metro-line": "metro",
-  "data-centre-cooling": "data centre",
+  "water-treatment-1": "drinking water",
+  "gas-compressor-1": "gas pipeline",
+  "metro-line-1": "metro",
+  "data-centre-1": "data centre",
 };
 
 /** Built-in sites in the order people see them. */
-const SITE_ORDER = ["riverside-water", "riverside-segmented", "gas-compressor-station", "data-centre-cooling", "metro-line"];
+const SITE_ORDER = ["water-treatment-1", "water-treatment-1-segmented", "gas-compressor-1", "data-centre-1", "metro-line-1"];
 
 /** A short description of a site for menus: its plant, and whether it is a built-in. */
 function siteKind(site: Site): string {
-  if (site.id === "riverside-segmented") return "drinking water, finished design";
+  if (site.id === "water-treatment-1-segmented") return "drinking water, finished design";
   const plant = [site.id, ...site.extends].find((x) => PLANT_KIND[x]);
   const kind = plant ? PLANT_KIND[plant] : site.process.model;
   return isBuiltin(site.id) ? kind : `yours, ${kind}`;
@@ -284,7 +284,7 @@ function siteById(id: string): Site | undefined {
 /** Open the plant group of the lab or site in use. */
 function openCurrentPlant(): void {
   const site = trainer.session ? trainer.sim.site : trainer.site;
-  const id = trainer.lab?.site ?? [site.id, ...site.extends].find((x) => PLANT_KIND[x]) ?? "riverside-water";
+  const id = trainer.lab?.site ?? [site.id, ...site.extends].find((x) => PLANT_KIND[x]) ?? "water-treatment-1";
   state.openPlants.add(id);
 }
 

@@ -11,7 +11,9 @@ const publishSiteFiles = (): Plugin => ({
   generateBundle() {
     this.emitFile({ type: "asset", fileName: "schema/site.schema.json", source: readFileSync(root("schema/site.schema.json"), "utf8") });
     this.emitFile({ type: "asset", fileName: "sites/my-site.yaml", source: readFileSync(root("sites/templates/my-site.yaml"), "utf8") });
-    this.emitFile({ type: "asset", fileName: "sites/riverside-water.yaml", source: readFileSync(root("sites/riverside-water.yaml"), "utf8") });
+    this.emitFile({ type: "asset", fileName: "sites/water-treatment-1.yaml", source: readFileSync(root("sites/water-treatment-1.yaml"), "utf8") });
+    // The same file under its name before 0.8, for old links.
+    this.emitFile({ type: "asset", fileName: "sites/riverside-water.yaml", source: readFileSync(root("sites/water-treatment-1.yaml"), "utf8") });
   },
 });
 

@@ -4,7 +4,7 @@ import { Sim, MemoryFS, createShell, builtinSite, Trainer, type IO } from "../sr
 import { matchPattern, type Pattern } from "../src/devices/session.js";
 
 function gasSandbox() {
-  const sim = new Sim({ clock: () => 0, site: builtinSite("gas-compressor-station") });
+  const sim = new Sim({ clock: () => 0, site: builtinSite("gas-compressor-1") });
   const fs = new MemoryFS();
   const shell = createShell(sim, fs);
   sim.settle(4);
@@ -49,10 +49,10 @@ describe("network devices", () => {
   it("HiOS: a VLAN and a PVID move a host to a new zone", async () => {
     const s = sandbox();
     await s.run("ssh sw-01");
-    expect(s.shell.prompt()).toBe("(Hirschmann SW-RIVERSIDE-01) > ");
+    expect(s.shell.prompt()).toBe("(Hirschmann SW-WTP1-01) > ");
     expect((await s.run("vlan database")).err).toContain("Invalid command");
     for (const c of ["enable", "vlan database", "vlan add 20", "name 20 control", "exit", "configure", "interface 1/7"]) await s.run(c);
-    expect(s.shell.prompt()).toBe("(Hirschmann SW-RIVERSIDE-01) (Interface 1/7)# ");
+    expect(s.shell.prompt()).toBe("(Hirschmann SW-WTP1-01) (Interface 1/7)# ");
     await s.run("vlan participation include 20");
     await s.run("vlan pvid 20");
     expect(s.sim.net.host("plc-1")?.zone).toBe("control");
@@ -84,11 +84,11 @@ describe("network devices", () => {
   it("Cisco IOS: access VLANs, shutdown and errors", async () => {
     const s = gasSandbox();
     await s.run("ssh sw-office");
-    expect(s.shell.prompt()).toBe("SW-KESTREL-OFFICE>");
+    expect(s.shell.prompt()).toBe("SW-GCS1-OFFICE>");
     const bad = await s.run("configure terminal");
     expect(bad.err).toContain("% Invalid input detected at '^' marker.");
     for (const c of ["en", "conf t", "vlan 40", "name enterprise", "exit", "int gi1/1", "switchport mode access", "switchport access vlan 40"]) await s.run(c);
-    expect(s.shell.prompt()).toBe("SW-KESTREL-OFFICE(config-if)#");
+    expect(s.shell.prompt()).toBe("SW-GCS1-OFFICE(config-if)#");
     expect(s.sim.net.host("corp-pc")?.zone).toBe("enterprise");
     await s.run("shutdown");
     expect((await s.run("do show interfaces status | include Gi1/1")).out).toContain("disabled");
@@ -102,7 +102,7 @@ describe("network devices", () => {
     // Put plc-1 behind its own interface first.
     await s.run("ssh sw-01 'enable; vlan database; vlan add 20; name 20 control; exit; configure; interface 1/7; vlan participation include 20; vlan pvid 20'");
     await s.run("ssh fw-01");
-    expect(s.shell.prompt()).toBe("FGR60F-RIVERSIDE # ");
+    expect(s.shell.prompt()).toBe("FGR60F-WTP1 # ");
     for (const c of ["config firewall policy", "edit 0"]) await s.run(c);
     expect((await s.run("set srcintf nowhere")).err).toContain("entry not found in datasource");
     for (const c of ["set name hmi-plc", "set srcintf site", "set dstintf control", "set srcaddr hmi-01", "set dstaddr plc-1", "set service MODBUS", "set action accept", "next", "end"]) await s.run(c);
@@ -172,7 +172,7 @@ describe("network devices", () => {
 describe("switch brands in site files", () => {
   it("changes a switch brand in an extending site", async () => {
     const { loadSiteFile } = await import("../src/index.js");
-    const r = loadSiteFile(`schema: zonesim-site/1\nid: cisco-riverside\nname: Riverside with Cisco\nextends: riverside-water\nnetwork:\n  switches:\n    - { name: sw-01, vendor: cisco }\n`);
+    const r = loadSiteFile(`schema: zonesim-site/1\nid: cisco-wtp1\nname: Water Treatment Plant 1 with Cisco\nextends: water-treatment-1\nnetwork:\n  switches:\n    - { name: sw-01, vendor: cisco }\n`);
     expect(r.errors).toEqual([]);
     const sw = r.site!.network.switches[0];
     expect(sw.vendor).toBe("cisco");

@@ -2,7 +2,7 @@
 // Loaded files are kept in localStorage, as text, so they can be edited and
 // downloaded again.
 
-import { BUILTIN_SITE_FILES, SITE_TEMPLATES, DEFAULT_SITE, loadSiteFile, builtinSite, type Site, type SiteLoadResult } from "@zonesim/core";
+import { BUILTIN_SITE_FILES, SITE_TEMPLATES, DEFAULT_SITE, loadSiteFile, builtinSite, resolveSiteId, type Site, type SiteLoadResult } from "@zonesim/core";
 
 const SITES_KEY = "zonesim.sites";
 const ACTIVE_KEY = "zonesim.site";
@@ -41,11 +41,11 @@ export function listSites(): SiteEntry[] {
 }
 
 export function siteText(id: string): string | undefined {
-  return BUILTIN_SITE_FILES[id] ?? readSaved()[id];
+  return BUILTIN_SITE_FILES[resolveSiteId(id)] ?? readSaved()[id];
 }
 
 export function isBuiltin(id: string): boolean {
-  return id in BUILTIN_SITE_FILES;
+  return resolveSiteId(id) in BUILTIN_SITE_FILES;
 }
 
 /** Check a site file and, if it is good, save it. */

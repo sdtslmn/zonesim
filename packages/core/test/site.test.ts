@@ -6,11 +6,11 @@ import { builtinSite, builtinSiteIds, loadSiteFile, Sim, BUILTIN_SITE_FILES } fr
 
 const root = join(__dirname, "../../..");
 const load = (yaml: string) => loadSiteFile(yaml);
-const extend = (body: string) => load(`schema: zonesim-site/1\nid: test-site\nname: Test\nextends: riverside-water\n${body}`);
+const extend = (body: string) => load(`schema: zonesim-site/1\nid: test-site\nname: Test\nextends: water-treatment-1\n${body}`);
 
 describe("built-in sites", () => {
   it("all load without errors", () => {
-    expect(builtinSiteIds()).toContain("riverside-water");
+    expect(builtinSiteIds()).toContain("water-treatment-1");
     for (const id of builtinSiteIds()) expect(builtinSite(id).hosts.length).toBeGreaterThan(0);
   });
 
@@ -33,7 +33,7 @@ describe("site files", () => {
     expect(s.hosts.find((h) => h.name === "plc-1")?.role).toBe("plc");
     expect(s.process.params.stopLevel).toBe(70);
     expect(s.process.params.startLevel).toBe(40);
-    expect(s.extends).toContain("riverside-water");
+    expect(s.extends).toContain("water-treatment-1");
   });
 
   it("rename hosts everywhere they are used", () => {
@@ -99,10 +99,10 @@ describe("site file help", () => {
   });
 });
 
-describe("riverside-segmented", () => {
+describe("water-treatment-1-segmented", () => {
   it("starts from the finished design: every data flow works and every check passes", () => {
-    const site = builtinSite("riverside-segmented");
-    expect(site.extends).toEqual(["riverside-water"]);
+    const site = builtinSite("water-treatment-1-segmented");
+    expect(site.extends).toEqual(["water-treatment-1"]);
     const sim = new Sim({ site, clock: () => 0 });
     sim.settle(10);
     expect(sim.requiredFlows().filter((f) => !f.ok)).toEqual([]);
@@ -114,7 +114,7 @@ describe("riverside-segmented", () => {
 });
 
 describe("the gas and data centre sites", () => {
-  for (const id of ["gas-compressor-station", "data-centre-cooling"]) {
+  for (const id of ["gas-compressor-1", "data-centre-1"]) {
     it(`${id} starts with every data flow working and the design checks failing`, () => {
       const sim = new Sim({ site: builtinSite(id), clock: () => 0 });
       sim.settle(30);

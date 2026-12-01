@@ -7,14 +7,14 @@ and conduits, filter Modbus, and handle alerts, and the labs check your work.
 
 There are four plants, each with its own labs:
 
-- **Riverside water treatment plant**: a tank, pumps, chlorine dosing and a
+- **Water Treatment Plant 1**: a tank, pumps, chlorine dosing and a
   safety trip on high level.
-- **Kestrel compressor station**: a gas pipeline compressor with anti-surge
+- **Gas Compressor Station 1**: a gas pipeline compressor with anti-surge
   protection, an emergency shutdown system, a flow computer, and a control
   centre that runs it over a WAN.
-- **Harbour data centre**: chillers, pumps and CRAH units cooling a data
+- **Data Centre 1**: chillers, pumps and CRAH units cooling a data
   hall, a power meter, and the fire suppression panel.
-- **Meridian Line metro**: a traction power substation feeding the third
+- **Metro Line 1**: a traction power substation feeding the third
   rail, tunnel ventilation with a fire mode, and an emergency trip system
   that protects track crews, all run from an operations control centre
   (OCC) over the backbone, with a backup OCC that stays passive until the
@@ -87,7 +87,7 @@ Clearing the site data of this page removes both.
 
 Every plant starts as found: one flat network, where the office PC can
 reach the controllers. That is the problem the labs solve. To see what a
-finished design looks like, pick **Riverside, segmented** in the Site tab.
+finished design looks like, pick **Water Treatment Plant 1, segmented** in the Site tab.
 To look around another plant without a lab, click **Explore this plant** in
 the Labs tab.
 

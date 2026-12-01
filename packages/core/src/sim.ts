@@ -21,7 +21,7 @@ export const STEP = 0.5;
 const MAX_CATCH_UP = 600;
 
 export interface SimOptions {
-  /** The plant to simulate. Defaults to the built-in Riverside site. */
+  /** The plant to simulate. Defaults to the built-in Water Treatment Plant 1. */
   site?: Site;
   /** Milliseconds, like Date.now. Pass a fixed function to drive time only with settle(). */
   clock?: () => number;

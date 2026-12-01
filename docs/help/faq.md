@@ -44,7 +44,7 @@ lab. See [Use your own plant](customize.md).
 
 ## Which plant should I start with?
 
-Riverside is the gentlest: one simple process and two controllers. The
+Water Treatment Plant 1 is the gentlest: one simple process and two controllers. The
 compressor station adds a control centre over a WAN and a commercial meter;
 the data centre adds life safety, power monitoring and customers on the
 internet. The ideas carry over, so pick the one closest to your work.

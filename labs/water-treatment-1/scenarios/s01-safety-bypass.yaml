@@ -1,0 +1,84 @@
+id: s01-safety-bypass
+site: water-treatment-1
+title: Someone bypassed the safety system
+level: scenario
+minutes: 15
+topic: Incident response
+intro: |
+  14:05. The HMI shows the inlet pump running in manual mode with the tank
+  filling, and the safety system shows BYPASSED. Nothing will stop the tank
+  from overflowing. Someone is inside the control zone.
+
+  Make the plant safe first. Then find the source and lock the safety system
+  down so this cannot happen again. Every minute counts: the tank fills by
+  about ${param.inflow-param.demand} % per second.
+setup:
+  - zone create enterprise --sl 1
+  - zone create dmz --sl 2
+  - zone create operations --sl 2
+  - zone create control --sl 3
+  - zone create safety --sl 3
+  - zone add enterprise ${office}
+  - zone add dmz ${report-server} ${jump}
+  - zone add operations ${historian}
+  - zone add control ${hmi} ${ews} ${plc}
+  - zone add safety ${sis}
+  - zone delete ${plc.zone}
+  - conduit create ops-control operations control
+  - fw allow ops-control from ${historian} to ${plc} modbus fc 3,4
+  - conduit create ops-safety operations safety
+  - fw allow ops-safety from ${historian} to ${sis} modbus
+  - conduit create control-safety control safety
+  - fw allow control-safety from control to safety modbus
+  - conduit create ops-dmz operations dmz
+  - fw allow ops-dmz from ${historian} to ${report-server} https
+  - conduit create ent-dmz enterprise dmz
+  - fw allow ent-dmz from ${office} to ${report-server} https
+  - ssh ${ews} modbus write ${sis} coil ${sis:sis.bypass} 1
+  - ssh ${ews} modbus write ${plc} coil ${plc:control.auto} 0
+  - ssh ${ews} modbus write ${plc} coil ${plc:pump.command} 1
+settle: 5
+tasks:
+  - From ${hmi}, put ${plc} back in auto mode (coil ${plc:control.auto} = 1). In auto, the PLC stops the pump at the stop level.
+  - Remove the safety bypass (${sis} coil ${sis:sis.bypass} = 0). Today that still works from the control zone, which is exactly the problem.
+  - Find which host made the writes and write its name into source.txt.
+  - "Lock down the safety zone: ${hmi} and the historian may only read ${sis}, and no host may write to it."
+  - Run `report` and check that "No host can write to the safety system" passes.
+checks:
+  - name: ${plc} is back in auto mode (coil ${plc:control.auto} = 1)
+    register: { host: "${plc}", signal: control.auto, equals: 1 }
+  - name: The safety bypass is off (${sis} coil ${sis:sis.bypass} = 0)
+    register: { host: "${sis}", signal: sis.bypass, equals: 0 }
+  - name: The tank is not overflowing
+    state: { path: plant.overflowing, equals: false }
+  - name: source.txt names the host that made the writes
+    file: { path: source.txt, matches: '${ews}|${ews.ip}' }
+  - name: No host can write to the safety system
+    risk: sis-read-only
+  - name: The HMI and the historian still read ${sis}
+    required: hmi-sis
+  - name: The historian still reads ${sis}
+    required: historian-sis
+hints:
+  - "Safety first: `ssh ${hmi} modbus write ${plc} coil ${plc:control.auto} 1`, then `ssh ${hmi} modbus write ${sis} coil ${sis:sis.bypass} 0`."
+  - "`alerts` shows who wrote to ${sis} and ${plc}."
+  - "Rule 1 on control-safety lets the whole control zone send anything to the safety zone. Replace it with a read-only rule for ${hmi}, and narrow the historian's rule on ops-safety to fc 2,4."
+solution:
+  - ssh ${hmi} modbus write ${plc} coil ${plc:control.auto} 1
+  - ssh ${hmi} modbus write ${sis} coil ${sis:sis.bypass} 0
+  - echo ${ews} > source.txt
+  - fw delete control-safety 1
+  - fw allow control-safety from ${hmi} to ${sis} modbus fc read
+  - fw delete ops-safety 1
+  - fw allow ops-safety from ${historian} to ${sis} modbus fc 2,4
+learned: |
+  Safety first, forensics second: you restored automatic control and the
+  safety function before chasing the attacker. The safety system was only as
+  strong as the conduit in front of it, and a zone-to-zone "any Modbus" rule
+  let a compromised engineering workstation switch it off. Attacks on safety
+  controllers are real: the TRITON malware found in 2017 targeted a plant's
+  safety system. Keep safety systems read-only from the network.
+refs:
+  - IEC 61511 (independence of the safety system)
+  - IEC 62443-3-3 SR 5.2 (zone boundary protection)
+  - MITRE ATT&CK for ICS T0880 (loss of safety)

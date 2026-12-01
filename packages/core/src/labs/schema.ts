@@ -3,6 +3,7 @@
 // an attacker), tasks, automatic checks, hints and a reference solution.
 
 import { parse } from "yaml";
+import { resolveSiteId } from "../site-aliases.js";
 
 export interface LabCheck {
   /** Shown to the learner, e.g. "corp-pc cannot write to plc-1". */
@@ -92,7 +93,7 @@ export function parseLab(text: string, source = "lab"): Lab {
   }
   return {
     id,
-    site: typeof raw.site === "string" ? raw.site : "riverside-water",
+    site: typeof raw.site === "string" ? resolveSiteId(raw.site) : "water-treatment-1",
     title: str(raw.title, "title", id),
     level,
     minutes: typeof raw.minutes === "number" ? raw.minutes : 10,
@@ -111,7 +112,7 @@ export function parseLab(text: string, source = "lab"): Lab {
 
 /** Labs in learning order: by level, then id. */
 /** Sites in the order their labs are listed. Sites not named here follow, alphabetically. */
-export const LAB_SITE_ORDER = ["riverside-water", "gas-compressor-station", "data-centre-cooling", "metro-line"];
+export const LAB_SITE_ORDER = ["water-treatment-1", "gas-compressor-1", "data-centre-1", "metro-line-1"];
 
 const siteRank = (id: string) => {
   const i = LAB_SITE_ORDER.indexOf(id);

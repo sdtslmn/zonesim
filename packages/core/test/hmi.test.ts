@@ -49,13 +49,13 @@ describe("HMI", () => {
   });
 
   it("works on the other plants", () => {
-    const gas = new Sim({ clock: () => 0, site: builtinSite("gas-compressor-station") });
+    const gas = new Sim({ clock: () => 0, site: builtinSite("gas-compressor-1") });
     gas.settle(4);
     expect(gas.hmiDevices()).toEqual(["ucp-1", "esd-1"]);
     expect(gas.hmiWrite("setpoint.discharge", 620, "PIC-101 setpoint 62 bar").ok).toBe(true);
     // The flow computer is not polled by the HMI.
     expect(gas.hmiSource("meter.factor")).toBeUndefined();
-    const dc = new Sim({ clock: () => 0, site: builtinSite("data-centre-cooling") });
+    const dc = new Sim({ clock: () => 0, site: builtinSite("data-centre-1") });
     dc.settle(4);
     expect(dc.hmiDevices()).toEqual(["cpc-1", "fp-1", "pm-1"]);
     expect(dc.hmiWritable("fire.isolate")).toBeUndefined();
@@ -79,7 +79,7 @@ describe("operator labs on the HMI", () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const { parseLab, resolveLab, LabSession, MemoryFS } = await import("../src/index.js");
-    const raw = parseLab(readFileSync(join(__dirname, "../../../labs/riverside-water/beginner/b03-operator-write.yaml"), "utf8"), "b03");
+    const raw = parseLab(readFileSync(join(__dirname, "../../../labs/water-treatment-1/beginner/b03-operator-write.yaml"), "utf8"), "b03");
     const lab = resolveLab(raw, builtinSite()).lab!;
     const session = new LabSession(lab, new MemoryFS(), { clock: () => 0 });
     await session.setup();

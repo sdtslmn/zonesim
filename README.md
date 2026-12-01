@@ -20,12 +20,12 @@ touched.
 write is dropped at the operations to control conduit. Every new session
 starts from the flat network as found; the labs build this design step by
 step. [Open this lab](https://sdtslmn.github.io/zonesim/?lab=i03), or see the
-[finished design](https://sdtslmn.github.io/zonesim/?site=riverside-segmented).*
+[finished design](https://sdtslmn.github.io/zonesim/?site=water-treatment-1-segmented).*
 
 ## What you can do
 
 - **Look around a working plant.** Each plant runs a live process with real
-  consequences. At Riverside, turn off dosing and the water becomes unsafe,
+  consequences. At Water Treatment Plant 1, turn off dosing and the water becomes unsafe,
   or bypass the safety system and the tank overflows. At the compressor
   station, close the anti-surge valve and the compressor surges and trips,
   or bypass the ESD and the relief valve vents gas. In the data centre, stop
@@ -75,7 +75,7 @@ step. [Open this lab](https://sdtslmn.github.io/zonesim/?lab=i03), or see the
 Every lab is checked automatically, with hints and a solution. Each plant
 has its own set, from a tour to a full zone and conduit design.
 
-| Riverside water treatment plant | Kestrel compressor station | Harbour data centre | Meridian Line metro |
+| Water Treatment Plant 1 | Gas Compressor Station 1 | Data Centre 1 | Metro Line 1 |
 |---|---|---|---|
 | 1. Get to know the plant | 1. Get to know the compressor station | 1. Get to know the data hall | 1. Get to know the metro line |
 | 2. Read the process over Modbus | 2. Read the pressures over Modbus | 2. Read temperatures and power over Modbus | 2. Read the traction power over Modbus |
@@ -91,7 +91,7 @@ has its own set, from a tour to a full zone and conduit design.
 | 12. Segment the whole plant from scratch | | | 12. Segment the whole line from scratch |
 
 Link straight to a lab with `?lab=`, for example
-[?lab=i03](https://sdtslmn.github.io/zonesim/?lab=i03) (Riverside),
+[?lab=i03](https://sdtslmn.github.io/zonesim/?lab=i03) (Water Treatment Plant 1),
 [?lab=g09](https://sdtslmn.github.io/zonesim/?lab=g09) (compressor station),
 [?lab=d10](https://sdtslmn.github.io/zonesim/?lab=d10) (data centre) or
 [?lab=m10](https://sdtslmn.github.io/zonesim/?lab=m10) (metro).
@@ -100,24 +100,24 @@ Link straight to a lab with `?lab=`, for example
 
 | Plant | Process | Controllers | Also on the network |
 |---|---|---|---|
-| [Riverside water treatment plant](sites/riverside-water.yaml) | A tank filled by a pump, chlorine dosing, a high-level safety trip | plc-1, sis-1 | office PC, historian and its DMZ copy, jump host, vendor laptop |
-| [Kestrel compressor station](sites/gas-compressor-station.yaml) | Pipeline compressor with discharge pressure control, anti-surge recycle, ESD trip, relief valve | ucp-1, esd-1, flow computer fc-1 | the pipeline control centre over a WAN, the compressor maker over the internet |
-| [Harbour data centre](sites/data-centre-cooling.yaml) | N+1 chillers, chilled water pumps, CRAH units, IT load and PUE | cpc-1, fire panel fp-1, power meter pm-1 | BMS, DCIM, a customer portal for colocation tenants, the chiller vendor |
-| [Meridian Line metro](sites/metro-line.yaml) | Traction power (rectifier, 750 V DC feeder with overcurrent protection), trains, tunnel ventilation with fire mode | traction power tps-1, tunnel ventilation tvc-1, emergency trip system ets-1 | SCADA, historian and engineering at the OCC over the backbone, a passive backup OCC, the traction power maker over the internet |
+| [Water Treatment Plant 1](sites/water-treatment-1.yaml) | A tank filled by a pump, chlorine dosing, a high-level safety trip | plc-1, sis-1 | office PC, historian and its DMZ copy, jump host, vendor laptop |
+| [Gas Compressor Station 1](sites/gas-compressor-1.yaml) | Pipeline compressor with discharge pressure control, anti-surge recycle, ESD trip, relief valve | ucp-1, esd-1, flow computer fc-1 | the pipeline control centre over a WAN, the compressor maker over the internet |
+| [Data Centre 1](sites/data-centre-1.yaml) | N+1 chillers, chilled water pumps, CRAH units, IT load and PUE | cpc-1, fire panel fp-1, power meter pm-1 | BMS, DCIM, a customer portal for colocation tenants, the chiller vendor |
+| [Metro Line 1](sites/metro-line-1.yaml) | Traction power (rectifier, 750 V DC feeder with overcurrent protection), trains, tunnel ventilation with fire mode | traction power tps-1, tunnel ventilation tvc-1, emergency trip system ets-1 | SCADA, historian and engineering at the OCC over the backbone, a passive backup OCC, the traction power maker over the internet |
 
 Every plant starts on one flat network, with every data flow working and
-most security checks failing. Riverside also comes as
-[riverside-segmented](sites/riverside-segmented.yaml), the same plant with the
+most security checks failing. Water Treatment Plant 1 also comes as
+[water-treatment-1-segmented](sites/water-treatment-1-segmented.yaml), the same plant with the
 finished design, to compare with yours. The plants, devices, vendors and
 register maps are fictional.
 
-![Kestrel compressor station in lab G4: two Modbus writes from the office PC closed the anti-surge valve and the compressor is in surge](docs/images/web-gas.png)
+![Gas Compressor Station 1 in lab G4: two Modbus writes from the office PC closed the anti-surge valve and the compressor is in surge](docs/images/web-gas.png)
 
-![Harbour data centre in lab D4: the chilled water pumps were stopped from the office PC and the cold aisle is above the recommended 27 °C](docs/images/web-dc.png)
+![Data Centre 1 in lab D4: the chilled water pumps were stopped from the office PC and the cold aisle is above the recommended 27 °C](docs/images/web-dc.png)
 
-![Meridian Line metro after one Modbus write from the office PC opened the feeder breaker: four trains stranded in the tunnel, shown on the OCC SCADA's HMI](docs/images/web-metro.png)
+![Metro Line 1 after one Modbus write from the office PC opened the feeder breaker: four trains stranded in the tunnel, shown on the OCC SCADA's HMI](docs/images/web-metro.png)
 
-For example, Riverside's hosts:
+For example, Water Treatment Plant 1's hosts:
 
 | Host | IP | Purdue level | Role |
 |---|---|---|---|
@@ -135,13 +135,13 @@ For example, Riverside's hosts:
 
 Start from the [template](sites/templates/my-site.yaml), change what you
 need, and load it in the **Site** tab. Anything you leave out comes from the
-site you extend (here Riverside; the other plants work the same way):
+site you extend (here Water Treatment Plant 1; the other plants work the same way):
 
 ```yaml
 schema: zonesim-site/1
 id: my-water-plant
-name: Northgate water works
-extends: riverside-water
+name: Water Treatment Plant 2
+extends: water-treatment-1
 rename: { plc-1: tank-plc, hmi-01: scada-hmi }
 hosts:
   - { name: tank-plc, ip: 192.168.10.10 }
@@ -152,7 +152,7 @@ process:
 
 Labs find hosts by role, so they keep working: lab 3 now asks you to set
 tank-plc's stop level from scada-hmi, to 70 %. ZoneSim checks every lab
-against your site and runs the ones that do not fit on Riverside, with the
+against your site and runs the ones that do not fit on Water Treatment Plant 1, with the
 reason. Share a site with a link: `?site=https://.../my-site.yaml`.
 
 The full guide is in [docs/help/customize.md](docs/help/customize.md), and
@@ -186,28 +186,28 @@ The same design on the devices themselves:
 
 ```
 console:~$ ssh sw-01
-(Hirschmann SW-RIVERSIDE-01) > enable
-(Hirschmann SW-RIVERSIDE-01) # vlan database
-(Hirschmann SW-RIVERSIDE-01) (Vlan)# vlan add 20
-(Hirschmann SW-RIVERSIDE-01) (Vlan)# name 20 control
+(Hirschmann SW-WTP1-01) > enable
+(Hirschmann SW-WTP1-01) # vlan database
+(Hirschmann SW-WTP1-01) (Vlan)# vlan add 20
+(Hirschmann SW-WTP1-01) (Vlan)# name 20 control
 ...
 console:~$ ssh fw-01
-FGR60F-RIVERSIDE # config firewall policy
-FGR60F-RIVERSIDE (policy) # edit 0
+FGR60F-WTP1 # config firewall policy
+FGR60F-WTP1 (policy) # edit 0
 new entry '2' added
-FGR60F-RIVERSIDE (2) # set srcintf "operations"
-FGR60F-RIVERSIDE (2) # set dstintf "control"
-FGR60F-RIVERSIDE (2) # set service "MODBUS"
-FGR60F-RIVERSIDE (2) # set application-list "modbus-read"
+FGR60F-WTP1 (2) # set srcintf "operations"
+FGR60F-WTP1 (2) # set dstintf "control"
+FGR60F-WTP1 (2) # set service "MODBUS"
+FGR60F-WTP1 (2) # set application-list "modbus-read"
 ```
 
-![The network engineer job on the segmented Riverside plant: the terminal is on the FortiGate, showing a policy with an application control list that lets only Modbus reads through](docs/images/web-devices.png)
+![The network engineer job on the segmented Water Treatment Plant 1: the terminal is on the FortiGate, showing a policy with an application control list that lets only Modbus reads through](docs/images/web-devices.png)
 
 See [Firewall and switches](docs/help/devices.md) for the commands. ZoneSim
 imitates these command lines for practice and is not affiliated with
 Fortinet, Belden (Hirschmann) or Cisco.
 
-![The operator job at the Kestrel compressor station: the HMI tab with the compressor faceplate open, showing its values, start and stop, auto and manual, and the pressure setpoint](docs/images/web-hmi.png)
+![The operator job at Gas Compressor Station 1: the HMI tab with the compressor faceplate open, showing its values, start and stop, auto and manual, and the pressure setpoint](docs/images/web-hmi.png)
 
 ![The SOC analyst job on the metro: the OT monitor's alert list after an office PC scanned the station and lowered the feeder's trip setting, with the unauthorized write open, its ATT&CK techniques and what to check](docs/images/web-monitor.png)
 

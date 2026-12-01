@@ -52,7 +52,7 @@ export function siteJsonSchema(): Record<string, unknown> {
       id: { type: "string", pattern: "^[a-z][a-z0-9-]{1,40}$", description: "Short id, lower-case letters, digits and dashes" },
       name: { type: "string", description: "Shown in the simulator" },
       description: { type: "string" },
-      extends: { type: "string", description: "A built-in site to start from, e.g. riverside-water. Anything you leave out comes from it." },
+      extends: { type: "string", description: "A built-in site to start from, e.g. water-treatment-1. Anything you leave out comes from it." },
       rename: {
         type: "object",
         description: "Rename hosts or zones of the site being extended. Every reference is updated.",

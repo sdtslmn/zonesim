@@ -1,13 +1,13 @@
 # Writing labs
 
 A lab is one YAML file in `labs/<site>/`, for example
-`labs/gas-compressor-station/g04-flat-network.yaml`. Labs refer to the plant through
+`labs/gas-compressor-1/g04-flat-network.yaml`. Labs refer to the plant through
 placeholders, so the same lab runs on the built-in plant and on sites people
 load themselves. Example:
 
 ```yaml
 id: b03-operator-write          # unique, the prefix (b03) is what learners type
-site: riverside-water           # the site the lab was written for
+site: water-treatment-1           # the site the lab was written for
 title: Change a setpoint like an operator
 level: beginner                 # beginner, intermediate, advanced or scenario
 minutes: 8
@@ -44,7 +44,7 @@ and then the whole line must be quoted in YAML:
 Placeholders are filled in from the site before the learner sees the lab.
 They work in every text field and in checks.
 
-| Placeholder | Becomes | On Riverside |
+| Placeholder | Becomes | On Water Treatment Plant 1 |
 |---|---|---|
 | `${plc}` | the host with role `plc` | `plc-1` |
 | `${plc.ip}` | its IP address | `10.10.10.10` |
@@ -100,7 +100,7 @@ Each check has a `name` and exactly one of these:
 `alone`, `slAtLeast`. Prefer `with` and `notWith` over `equals`, so learners
 can name their zones as they like.
 
-Required flow ids come from the site; `plant` lists them. On Riverside:
+Required flow ids come from the site; `plant` lists them. On Water Treatment Plant 1:
 `hmi-plc`, `hmi-sis`, `historian-plc`, `historian-sis`, `ews-plc`,
 `historian-replica`, `office-reports`, `vendor-support`. The compressor
 station adds `historian-meter`, `ews-meter`, `occ-plc`, `occ-meter` and
@@ -108,7 +108,7 @@ station adds `historian-meter`, `ews-meter`, `occ-plc`, `occ-meter` and
 and others (see its site file).
 
 Lab ids start with a short code learners can type: `b01` to `s02` for
-Riverside, `g01` to `g11` for the compressor station, `d01` to `d11` for the
+Water Treatment Plant 1, `g01` to `g11` for the compressor station, `d01` to `d11` for the
 data centre. State checks read `plant.NAME` from the process snapshot, for
 example `plant.overflowing`, `plant.venting` or `plant.coldAisle`.
 

@@ -30,7 +30,7 @@ describe("labs", () => {
   });
 
   it("cover every built-in plant", () => {
-    for (const id of ["riverside-water", "gas-compressor-station", "data-centre-cooling"]) expect(labs.filter((l) => l.site === id).length, id).toBeGreaterThanOrEqual(10);
+    for (const id of ["water-treatment-1", "gas-compressor-1", "data-centre-1"]) expect(labs.filter((l) => l.site === id).length, id).toBeGreaterThanOrEqual(10);
   });
 
   for (const lab of labs) {
@@ -77,7 +77,7 @@ describe("placeholders", () => {
   });
 
   it("a lab that needs a missing role does not resolve", () => {
-    const broken = { ...labs.find((l) => l.site === "riverside-water")!, tasks: ["ssh ${pump}"] };
+    const broken = { ...labs.find((l) => l.site === "water-treatment-1")!, tasks: ["ssh ${pump}"] };
     expect(resolveLab(broken, site).error).toMatch(/pump/);
   });
 });

@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://sdtslmn.github.io/zonesim/schema/site.schema.json
 #
-# Your own site, starting from the built-in Riverside plant. Change what you
-# need and delete the rest: anything you leave out comes from riverside-water.
+# Your own site, starting from the built-in Water Treatment Plant 1. Change what you
+# need and delete the rest: anything you leave out comes from water-treatment-1.
 #
 # Use it in the browser: Site tab, then "Load a site file".
 # Check it from a clone of the repo: npm run validate -- my-site.yaml
@@ -9,9 +9,9 @@
 
 schema: zonesim-site/1
 id: my-water-plant
-name: Northgate water works
-description: A copy of the Riverside plant with our own names, addresses and setpoints.
-extends: riverside-water
+name: Water Treatment Plant 2
+description: A copy of Water Treatment Plant 1 with our own names, addresses and setpoints.
+extends: water-treatment-1
 
 # Rename hosts or zones. Every reference (zones, rules, devices, flows, IDS)
 # is updated for you. Labs keep working because they use roles, not names.
@@ -42,7 +42,7 @@ process:
 # program. A table you give replaces the inherited one completely.
 devices:
   tank-plc:
-    vendor: Northgate Automation
+    vendor: Plantline Automation
     product: NA-500
     revision: 3.1.0
     points:

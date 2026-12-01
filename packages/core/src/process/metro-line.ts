@@ -66,7 +66,7 @@ const SIGNALS: SignalSpec[] = [
   { name: "sis.current", type: "int", writable: false, description: "Independent feeder current measurement, A" },
 ];
 
-const TAGS = { line: "Meridian Line", substation: "TPSS-1", rectifier: "RECT-1", feeder: "CB-11", fan1: "TVF-1", fan2: "TVF-2", tunnel: "Central to Quay tunnel" };
+const TAGS = { line: "Line 1", substation: "TPSS-1", rectifier: "RECT-1", feeder: "CB-11", fan1: "TVF-1", fan2: "TVF-2", tunnel: "Central to Quay tunnel" };
 
 export class MetroLine implements ProcessModel {
   readonly model = "metro-line";

@@ -44,7 +44,7 @@ release adds one of them.
 
 ## In 0.5
 
-- A fourth plant, the Meridian Line metro: a traction power substation
+- A fourth plant, Metro Line 1: a traction power substation
   (rectifier, 750 V DC feeder breaker with overcurrent protection and auto
   reclose), trains that are stranded in the tunnel when the line goes dead,
   tunnel ventilation with a fire mode, and an emergency trip system that
@@ -105,11 +105,11 @@ release adds one of them.
   checked against the chosen site and falls back to its own site when it does
   not fit
 - A JSON Schema for site files, for completion and checks in editors
-- Two new plants, each with 11 labs: Kestrel compressor station (gas
+- Two new plants, each with 11 labs: Gas Compressor Station 1 (gas
   pipeline: anti-surge, ESD, relief valve, fiscal flow computer, a control
-  centre over a WAN) and Harbour data centre (N+1 chillers, CRAH units, IT
+  centre over a WAN) and Data Centre 1 (N+1 chillers, CRAH units, IT
   load and PUE, a fire suppression panel, a customer portal)
-- A reference site, `riverside-segmented`: Riverside with the finished zone
+- A reference site, `water-treatment-1-segmented`: Water Treatment Plant 1 with the finished zone
   and conduit design
 - New layout: Labs, Help and Site on the left, map and plant on the top
   right, and the terminal docked at the bottom (resizable, foldable); stacked

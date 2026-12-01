@@ -1,6 +1,6 @@
 # Use your own plant
 
-The built-in plant is Riverside, a small water treatment plant. You can
+The default plant is Water Treatment Plant 1, a small water treatment plant. You can
 describe your own site in a short YAML file: your host names, IP addresses,
 Modbus map, setpoints and the traffic your plant needs. The labs then run on
 your plant, with your names in the tasks.
@@ -22,8 +22,8 @@ shows which labs run on your site. Your sites are saved in this browser.
 ```yaml
 schema: zonesim-site/1
 id: my-water-plant
-name: Northgate water works
-extends: riverside-water
+name: Water Treatment Plant 2
+extends: water-treatment-1
 
 rename:
   plc-1: tank-plc
@@ -38,16 +38,16 @@ process:
     stopLevel: 75
 ```
 
-This keeps the whole Riverside plant but renames two hosts, gives them new
+This keeps the whole of Water Treatment Plant 1 but renames two hosts, gives them new
 addresses and stops the pump at 75 % instead of 80 %. In lab 3 the task
 then reads "set the pump stop level (tank-plc holding register 1) to 70 %".
 
 ## How a site file works
 
-- `extends` names a built-in site to start from: `riverside-water`,
-  `gas-compressor-station`, `data-centre-cooling` or `metro-line` (each
+- `extends` names a built-in site to start from: `water-treatment-1`,
+  `gas-compressor-1`, `data-centre-1` or `metro-line-1` (each
   plant as found), or
-  `riverside-segmented` (Riverside with a finished zone and conduit design).
+  `water-treatment-1-segmented` (Water Treatment Plant 1 with a finished zone and conduit design).
   A site file without `extends` must describe everything.
 - `rename` renames hosts or zones. Every reference is updated for you:
   zones, firewall rules, Modbus devices, data flows and the IDS baseline.
@@ -65,7 +65,7 @@ then reads "set the pump stop level (tank-plc holding register 1) to 70 %".
 | `hosts` | name, role, IP address, Purdue level (5, 4, 3.5, 3, 2, 1, 0), kind (`external`, `it`, `dmz`, `ot`), services, OS, login user, description |
 | `zones` | the zones as found, with the hosts in each. Most plants start with one flat zone. A zone can name its `vlan`, or a firewall `port` such as `wan1` for an outside link; ZoneSim picks one when you leave it out |
 | `conduits` | conduits as found, with rules such as `allow from vendor-laptop to ews-01 rdp` |
-| `process` | the process model (`water-tank`, `gas-compressor`, `dc-cooling` or `metro-line`), tag names, and parameters such as levels, pressures, temperatures and alarm limits |
+| `process` | the process model (`water-tank`, `gas-compressor`, `dc-cooling` or `metro-line-1`), tag names, and parameters such as levels, pressures, temperatures and alarm limits |
 | `devices` | Modbus controllers: vendor, product, firmware, and the point map |
 | `network` | the firewall and the switches: brand, model, management address, and which host is on which switch port. Hosts you leave off every switch go on the first one |
 | `hmi` | which host is the HMI, which controller it shows, and when it reports a communication failure |
@@ -92,7 +92,7 @@ Cisco ports are written `Gi1/1`. A port with `null` is a spare. When a site exte
 
 ### A passive backup control centre
 
-Some plants are run from a control centre with a backup that stays passive until the main one is lost, like the OCC and BOCC of the Meridian Line metro. Describe it with `standby`, and mark the backup's polls and flows with `when: takeover`:
+Some plants are run from a control centre with a backup that stays passive until the main one is lost, like the OCC and BOCC of Metro Line 1. Describe it with `standby`, and mark the backup's polls and flows with `when: takeover`:
 
 ```yaml
 standby:
@@ -113,7 +113,7 @@ flows:
 Labs find hosts by **role**, not by name, so they keep working after you
 rename things. The labs use these roles:
 
-| Role | In Riverside |
+| Role | In Water Treatment Plant 1 |
 | --- | --- |
 | `plc` | plc-1, the tank and dosing controller |
 | `sis` | sis-1, the safety instrumented system |
@@ -187,7 +187,7 @@ JSON Schema lists every signal. The signals of each model:
 | `pue` | ir | hundredths, 135 = 1.35 |
 | `setpoint.chw`, `setpoint.supply_air` | hr | tenths of a °C |
 
-### Metro line (`metro-line`)
+### Metro line (`metro-line-1`)
 
 | Signal | Table | Meaning |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ does not fit runs on the plant it was written for, and says so. Labs of the
 other plants always run on their own plant.
 
 For example, if you remove the jump host, the labs that use it run on
-Riverside instead.
+Water Treatment Plant 1 instead.
 
 ## Checking a file before you share it
 
